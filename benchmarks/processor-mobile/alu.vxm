@@ -1,0 +1,93 @@
+# Selective operand isolation for a 32-bit integer execution stage.
+module mobile_alu
+param ISOLATE 0
+input a u32
+input b u32
+input subtract u1
+input compare_signed u1
+input use_sum u1
+input use_compare u1
+input use_logic u1
+input use_shift u1
+input shift_operand_raw u32
+input shift_left_raw u1
+input shift_arithmetic_raw u1
+output sum u32
+output less u1
+output equal u1
+output bit_and u32
+output bit_or u32
+output bit_xor u32
+output shift_operand u32
+output shift_amount u5
+output shift_left u1
+output shift_arithmetic u1
+
+wire isolate u1
+wire one u1
+wire bypass u1
+wire zero u32
+wire ones u32
+comb isolate const $(ISOLATE)
+comb one const 1
+comb bypass xor isolate one
+comb zero const 0
+comb ones const 4294967295
+
+wire sum_enable u1
+wire cmp_enable u1
+wire logic_enable u1
+wire shift_enable u1
+comb sum_enable or bypass use_sum
+comb cmp_enable or bypass use_compare
+comb logic_enable or bypass use_logic
+comb shift_enable or bypass use_shift
+
+wire sum_a u32
+wire sum_b u32
+wire subtract_control u1
+wire mask u32
+wire adjusted_b u32
+wire packed_a u33
+wire packed_b u33
+wire packed_sum u33
+comb sum_a mux sum_enable a zero
+comb sum_b mux sum_enable b zero
+comb subtract_control and sum_enable subtract
+comb mask mux subtract_control ones zero
+comb adjusted_b xor sum_b mask
+comb packed_a concat sum_a subtract_control
+comb packed_b concat adjusted_b one
+comb packed_sum add packed_a packed_b
+comb sum slice packed_sum 32 1
+
+wire cmp_a u32
+wire cmp_b u32
+wire signed_control u1
+wire signed_less u1
+wire unsigned_less u1
+comb cmp_a mux cmp_enable a zero
+comb cmp_b mux cmp_enable b zero
+comb signed_control and cmp_enable compare_signed
+comb signed_less slt cmp_a cmp_b
+comb unsigned_less lt cmp_a cmp_b
+comb less mux signed_control signed_less unsigned_less
+comb equal eq cmp_a cmp_b
+
+wire logic_a u32
+wire logic_b u32
+comb logic_a mux logic_enable a zero
+comb logic_b mux logic_enable b zero
+comb bit_and and logic_a logic_b
+comb bit_or or logic_a logic_b
+comb bit_xor xor logic_a logic_b
+
+wire raw_amount u5
+wire zero_amount u5
+comb raw_amount slice b 4 0
+comb zero_amount const 0
+comb shift_operand mux shift_enable shift_operand_raw zero
+comb shift_amount mux shift_enable raw_amount zero_amount
+comb shift_left and shift_enable shift_left_raw
+comb shift_arithmetic and shift_enable shift_arithmetic_raw
+end

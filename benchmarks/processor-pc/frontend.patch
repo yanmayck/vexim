@@ -1,0 +1,164 @@
+--- a/core.sv
++++ b/core.sv
+@@ -1,5 +1,5 @@
+ // Integer pipeline with a synchronous instruction port and data load.
+-module rv32_pipeline #(parameter integer STAGES = 2) (
++module rv32_pipeline #(parameter integer STAGES = 3, parameter integer PREDICT = 1) (
+     input wire clk, rst,
+     output wire fetch_en,
+     output reg [31:0] fetch_addr,
+@@ -11,7 +11,7 @@
+     output wire retire,
+     output reg fault
+ );
+-    reg [31:0] exec_pc;
++    reg [31:0] exec_pc, exec_prediction;
+     reg exec_valid, load_pending;
+     reg [4:0] load_rd;
+     reg [2:0] load_kind;
+@@ -157,13 +157,27 @@
+     wire [4:0] wb_rd = load_pending ? load_rd : rd;
+     wire [31:0] wb_data = load_pending ? loaded_value : value;
+     wire wb_enable = retire && wb_rd != 0 && (load_pending || write_rd);
+-    wire flush = active && (!legal || redirect);
+-    wire [31:0] incoming_pc;
++    wire [31:0] actual_next = redirect ? target : exec_pc + 32'd4;
++    wire mispredict = active && legal && (PREDICT != 0 ? exec_prediction != actual_next : redirect);
++    wire control_flow = active && legal && (branch || op == 7'h6f || op == 7'h67);
++    wire flush = (active && !legal) || mispredict;
++    wire [31:0] forecast;
++    wire [31:0] incoming_pc, incoming_prediction;
++
++    if (PREDICT != 0) begin : dynamic_frontend
++        desktop_branch_predictor predictor (
++            .clk(clk), .rst(rst), .fetch_pc(fetch_addr), .train_pc(exec_pc),
++            .train_target(target), .train_valid(control_flow), .train_taken(redirect),
++            .predicted_pc(forecast)
++        );
++    end else begin : fallthrough_frontend
++        assign forecast = fetch_addr + 32'd4;
++    end
+     wire incoming_valid;
+ 
+     generate
+         if (STAGES == 3) begin : staged
+-            reg [31:0] decode_pc, execute_instr;
++            reg [31:0] decode_pc, decode_prediction, execute_instr;
+             reg decode_valid;
+             reg [4:0] bypass_rd;
+             reg [31:0] bypass_value;
+@@ -176,6 +190,7 @@
+             );
+             assign instruction = execute_instr;
+             assign incoming_pc = decode_pc;
++            assign incoming_prediction = decode_prediction;
+             assign incoming_valid = decode_valid;
+             assign a = rs1 == 0 ? 32'd0 : rs1 == bypass_rd ? bypass_value : rf_a;
+             assign b = rs2 == 0 ? 32'd0 : rs2 == bypass_rd ? bypass_value : rf_b;
+@@ -187,6 +202,7 @@
+                     decode_valid <= 0;
+                 end else if (!load_pending && !fault) begin
+                     decode_pc <= fetch_addr;
++                    decode_prediction <= forecast;
+                     decode_valid <= 1;
+                     execute_instr <= instr;
+                 end
+@@ -195,6 +211,7 @@
+             reg [31:0] registers [1:31];
+             assign instruction = instr;
+             assign incoming_pc = fetch_addr;
++            assign incoming_prediction = forecast;
+             assign incoming_valid = 1;
+             assign a = rs1 == 0 ? 32'd0 : registers[rs1];
+             assign b = rs2 == 0 ? 32'd0 : registers[rs2];
+@@ -215,7 +232,8 @@
+                 load_pending <= 0;
+             end else begin
+                 exec_pc <= incoming_pc;
+-                fetch_addr <= fetch_addr + 32'd4;
++                exec_prediction <= incoming_prediction;
++                fetch_addr <= forecast;
+                 exec_valid <= incoming_valid;
+                 if (exec_valid) begin
+                     if (!legal) begin
+@@ -227,8 +245,8 @@
+                         load_offset <= sum[1:0];
+                         load_pending <= 1;
+                     end else begin
+-                        if (redirect) begin
+-                            fetch_addr <= target;
++                        if (mispredict) begin
++                            fetch_addr <= actual_next;
+                             exec_valid <= 0;
+                         end
+                     end
+--- a/soc.sv
++++ b/soc.sv
+@@ -1,5 +1,5 @@
+ // Synchronous 2 KiB instruction ROM, 2 KiB byte-enabled data RAM, and mailbox.
+-module pipeline_soc #(parameter integer STAGES = 2) (
++module pipeline_soc #(parameter integer STAGES = 3, parameter integer PREDICT = 1) (
+     input wire clk, rst,
+     output reg started, done,
+     output reg [31:0] checksum,
+@@ -24,7 +24,7 @@
+     wire cpu_fault;
+     assign fault = bus_fault || cpu_fault;
+ 
+-    rv32_pipeline #(.STAGES(STAGES)) cpu (
++    rv32_pipeline #(.STAGES(STAGES), .PREDICT(PREDICT)) cpu (
+         .clk(clk), .rst(rst), .fetch_en(fetch_en), .fetch_addr(fetch_addr), .instr(instr),
+         .mem_en(mem_en), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata),
+         .mem_rdata(mem_rdata), .fault(cpu_fault), .retire(retire)
+--- a/harness.sv
++++ b/harness.sv
+@@ -1,11 +1,11 @@
+ // iCEBreaker timing wrapper with observable firmware status and checksum.
+-module harness #(parameter integer STAGES = 2) (
++module harness #(parameter integer STAGES = 3, parameter integer PREDICT = 1) (
+     input wire clk, button_n,
+     output wire done, fault, checksum_bit
+ );
+     wire started, retire;
+     wire [31:0] checksum;
+-    pipeline_soc #(.STAGES(STAGES)) soc (
++    pipeline_soc #(.STAGES(STAGES), .PREDICT(PREDICT)) soc (
+         .clk(clk), .rst(!button_n), .started(started), .done(done),
+         .checksum(checksum), .fault(fault), .retire(retire)
+     );
+--- a/tb.sv
++++ b/tb.sv
+@@ -1,11 +1,12 @@
+-module tb #(parameter integer STAGES = 2);
++module tb #(parameter integer STAGES = 3, parameter integer PREDICT = 1);
+     reg clk = 0, rst = 1;
+     always #5 clk = !clk;
+     wire started, done, fault, retire;
+     wire [31:0] checksum;
+-    pipeline_soc #(.STAGES(STAGES)) soc (clk, rst, started, done, checksum, fault, retire);
++    pipeline_soc #(.STAGES(STAGES), .PREDICT(PREDICT)) soc (clk, rst, started, done, checksum, fault, retire);
+     integer cycles = 0, instructions = 0;
+     reg [31:0] load_pc;
++    integer control_count = 0, mispredict_count = 0;
+ 
+     initial begin
+         repeat (2) @(negedge clk);
+@@ -16,6 +17,8 @@
+         if (!rst && started && !done) begin
+             cycles <= cycles + 1;
+             if (retire) instructions <= instructions + 1;
++            if (soc.cpu.control_flow) control_count <= control_count + 1;
++            if (soc.cpu.mispredict) mispredict_count <= mispredict_count + 1;
+             if (soc.mem_en && soc.mem_we == 0) load_pc <= soc.cpu.exec_pc;
+             if ($test$plusargs("trace")) begin
+                 if (soc.mem_en) $display("BUS %h %h %h", soc.mem_addr, soc.mem_we,
+@@ -32,7 +35,8 @@
+         if (!rst) begin
+             if (fault) $fatal(1, "fault at PC %h", soc.cpu.exec_pc);
+             if (done) begin
+-                $display("RESULT %08h %0d %0d", checksum, cycles, instructions);
++                $display("RESULT %08h %0d %0d %0d %0d", checksum, cycles, instructions,
++                         control_count, mispredict_count);
+                 $finish;
+             end
+         end

@@ -1,0 +1,70 @@
+# Signed INT8 multiply, exact for up to 64 products, with INT32 output.
+module ai_int8_lane
+param ACC_BITS 22
+param ACC_MSB 21
+param PROD_PAD 6
+param PROD_ONES 63
+param OUT_PAD 11
+param OUT_ONES 2047
+input clk u1
+input rst u1
+input mul_enable u1
+input acc_enable u1
+input activation u8
+input weight u8
+output total u32
+
+wire zero8 u8
+wire ones8 u8
+comb zero8 const 0
+comb ones8 const 255
+
+wire activation_sign u1
+wire weight_sign u1
+wire activation_upper u8
+wire weight_upper u8
+wire activation_extended u16
+wire weight_extended u16
+wire product_next u16
+wire product_input u16
+wire product u16
+comb activation_sign slice activation 7 7
+comb weight_sign slice weight 7 7
+comb activation_upper mux activation_sign ones8 zero8
+comb weight_upper mux weight_sign ones8 zero8
+comb activation_extended concat activation_upper activation
+comb weight_extended concat weight_upper weight
+comb product_next mul activation_extended weight_extended
+comb product_input mux mul_enable product_next product
+sync product clk rst product_input
+
+wire product_sign u1
+wire product_zeros uPROD_PAD
+wire product_ones uPROD_PAD
+wire product_upper uPROD_PAD
+wire product_extended uACC_BITS
+wire accumulator uACC_BITS
+wire sum uACC_BITS
+wire sum_input uACC_BITS
+comb product_zeros const 0
+comb product_ones const $(PROD_ONES)
+comb product_sign slice product 15 15
+comb product_upper mux product_sign product_ones product_zeros
+comb product_extended concat product_upper product
+comb sum add accumulator product_extended
+comb sum_input mux acc_enable sum accumulator
+sync accumulator clk rst sum_input
+
+# Extend to 33 bits so the same source also allows a 32-bit physical accumulator.
+wire accumulator_sign u1
+wire output_zeros uOUT_PAD
+wire output_ones uOUT_PAD
+wire output_upper uOUT_PAD
+wire output_full u33
+comb accumulator_sign slice accumulator $(ACC_MSB) $(ACC_MSB)
+comb output_zeros const 0
+comb output_ones const $(OUT_ONES)
+comb output_upper mux accumulator_sign output_ones output_zeros
+comb output_full concat output_upper accumulator
+comb total slice output_full 31 0
+end

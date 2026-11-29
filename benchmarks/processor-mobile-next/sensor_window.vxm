@@ -1,0 +1,129 @@
+# Signed 10-bit sensor stream, 32-sample window, signed threshold ±512.
+# clear_frame has priority. last accompanies a valid sample.
+module sensor_window
+input clk u1
+input clear_frame u1
+input sample_valid u1
+input sample_last u1
+input sample u10
+output done u1
+output digest u32
+
+wire one_bit u1
+wire one_slot u5
+wire last_slot u5
+wire zero_sample u10
+wire zero16 u16
+wire ones_tail6 u6
+wire zeros_tail6 u6
+wire ones_tail16 u16
+comb one_bit const 1
+comb one_slot const 1
+comb last_slot const 31
+comb zero_sample const 0
+comb zero16 const 0
+comb ones_tail6 const 63
+comb zeros_tail6 const 0
+comb ones_tail16 const 65535
+
+wire index u5
+wire incremented_index u5
+wire index_next u5
+wire index_last u1
+wire full u1
+wire fills_window u1
+wire full_next u1
+comb incremented_index add index one_slot
+comb index_next mux sample_valid incremented_index index
+sync index clk clear_frame index_next
+comb index_last eq index last_slot
+comb fills_window and sample_valid index_last
+comb full_next or full fills_window
+sync full clk clear_frame full_next
+
+# Read at acceptance and defer the write one cycle. Adjacent samples
+# then access distinct addresses even while reading and writing together.
+mem history u10 32
+wire old_sample u10
+read_sync old_sample history clk index
+wire latched_index u5
+wire latched_sample u10
+wire latched_valid u1
+wire latched_last u1
+wire latched_full u1
+sync latched_index clk clear_frame index
+sync latched_sample clk clear_frame sample
+sync latched_valid clk clear_frame sample_valid
+sync latched_last clk clear_frame sample_last
+sync latched_full clk clear_frame full
+wire keep_frame u1
+wire update_history u1
+comb keep_frame xor clear_frame one_bit
+comb update_history and latched_valid keep_frame
+write history clk update_history latched_index latched_sample
+
+wire selected_old u10
+wire new_sign u1
+wire old_sign u1
+wire new_upper u6
+wire old_upper u6
+wire new_extended u16
+wire old_extended u16
+wire delta u16
+comb selected_old mux latched_full old_sample zero_sample
+comb new_sign slice latched_sample 9 9
+comb old_sign slice selected_old 9 9
+comb new_upper mux new_sign ones_tail6 zeros_tail6
+comb old_upper mux old_sign ones_tail6 zeros_tail6
+comb new_extended concat new_upper latched_sample
+comb old_extended concat old_upper selected_old
+comb delta sub new_extended old_extended
+
+wire sum u16
+wire sum_next u16
+wire updated_sum u16
+comb updated_sum add sum delta
+comb sum_next mux latched_valid updated_sum sum
+sync sum clk clear_frame sum_next
+
+wire high_threshold u16
+wire low_threshold u16
+wire high u1
+wire low u1
+wire outside u1
+comb high_threshold const 512
+comb low_threshold const 65024
+comb high sgt updated_sum high_threshold
+comb low slt updated_sum low_threshold
+comb outside or high low
+
+wire report u32
+wire report_next u32
+wire shifted_low u31
+wire shifted_report u32
+wire zero_bit u1
+wire sum_sign u1
+wire sum_upper u16
+wire sum32 u32
+wire mixed_report u32
+wire updated_report u32
+comb zero_bit const 0
+comb shifted_low slice report 30 0
+comb shifted_report concat shifted_low zero_bit
+comb sum_sign slice updated_sum 15 15
+comb sum_upper mux sum_sign ones_tail16 zero16
+comb sum32 concat sum_upper updated_sum
+comb mixed_report xor shifted_report sum32
+comb updated_report mux outside mixed_report report
+comb report_next mux latched_valid updated_report report
+sync report clk clear_frame report_next
+
+wire final_sample u1
+wire updated_digest u32
+wire digest_next u32
+comb final_sample and latched_valid latched_last
+sync done clk clear_frame final_sample
+comb updated_digest xor updated_report sum32
+comb digest_next mux final_sample updated_digest digest
+sync digest clk clear_frame digest_next
+end

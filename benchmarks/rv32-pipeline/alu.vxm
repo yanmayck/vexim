@@ -1,0 +1,41 @@
+# Shared word arithmetic for ALU, branches, and effective addresses.
+module pipeline_alu
+input a u32
+input b u32
+input subtract u1
+input compare_signed u1
+output sum u32
+output less u1
+output equal u1
+output bit_and u32
+output bit_or u32
+output bit_xor u32
+
+wire ones u32
+wire zero u32
+wire mask u32
+wire packed_a u33
+wire packed_b u33
+wire adjusted_b u32
+wire packed_sum u33
+wire one u1
+comb ones const 4294967295
+comb zero const 0
+comb one const 1
+comb mask mux subtract ones zero
+comb adjusted_b xor b mask
+# Adding subtract + 1 in the extra low bit implements the carry-in.
+comb packed_a concat a subtract
+comb packed_b concat adjusted_b one
+comb packed_sum add packed_a packed_b
+comb sum slice packed_sum 32 1
+wire signed_less u1
+wire unsigned_less u1
+comb signed_less slt a b
+comb unsigned_less lt a b
+comb less mux compare_signed signed_less unsigned_less
+comb equal eq a b
+comb bit_and and a b
+comb bit_or or a b
+comb bit_xor xor a b
+end

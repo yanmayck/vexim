@@ -1,0 +1,17 @@
+# Two synchronous read ports implemented with two mirrored banks.
+module pipeline_regfile
+input clk u1
+input write_enable u1
+input write_addr u5
+input write_data u32
+input lhs_addr u5
+input rhs_addr u5
+output lhs u32
+output rhs u32
+mem lhs_bank u32 32
+mem rhs_bank u32 32
+read_sync lhs lhs_bank clk lhs_addr
+read_sync rhs rhs_bank clk rhs_addr
+write lhs_bank clk write_enable write_addr write_data
+write rhs_bank clk write_enable write_addr write_data
+end

@@ -2,6 +2,14 @@
 
 An explicitly typed hardware language with a Rust compiler that emits synthesizable SystemVerilog.
 
+The [processor prototypes](benchmarks/processors/README.md) include an INT8
+inference accelerator, a branch-predicted integer core, and a mobile-oriented
+core with operand isolation.
+
+The [processor architecture experiments](benchmarks/processors-next/README.md)
+extend the benchmarks with tiled INT8 GEMM, CVA6 RV64 firmware execution, and
+a mobile SoC with DMA-fed sensor offload.
+
 ## Measured results
 
 ![LUT4 counts and post-route clock frequencies for three RTL blocks on two iCE40 devices](benchmarks/fpga-comparison.png)
@@ -43,6 +51,22 @@ Fmax of 71.96 versus 73.93 MHz.
 The [complete educational RV32 CPU benchmark](benchmarks/rv32/README.md)
 compares two Vexim register-bank designs against the same SystemVerilog
 reference over 20,000 simulated cycles and five routing seeds.
+
+The [multicycle RV32 benchmark](benchmarks/rv32-multicycle/README.md)
+compares 2-, 4-, and 8-bit Vexim datapaths on iCEBreaker and selects a
+verified core within a resource budget.
+
+The [RV32 pipeline benchmark](benchmarks/rv32-pipeline/README.md) compares
+two- and three-stage implementations on iCEBreaker and runs the same
+compiled C workloads on a native CPU.
+
+The [HPDcache MSHR benchmark](benchmarks/hpdcache-mshr/README.md)
+replaces the upstream miss-table lookup with Vexim RTL and compares
+cache-bank configurations under deterministic memory traffic.
+
+The [ARM64 reference experiment](benchmarks/arm64-reference/README.md)
+exercises a QEMU/UEFI boot platform and a standalone Vexim-based
+hardware address walk for 4 KiB translation tables.
 
 The [ECP5 matrix accelerator benchmark](benchmarks/ecp5-gemm/README.md)
 scales to 144 signed INT8 processing elements and measures compiler

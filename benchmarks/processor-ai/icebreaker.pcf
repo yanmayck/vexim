@@ -1,0 +1,4 @@
+set_io clk 35
+set_io rst 10
+set_io bit_in 4
+set_io bit_out 37

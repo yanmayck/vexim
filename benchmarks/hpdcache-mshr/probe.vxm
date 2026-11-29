@@ -1,0 +1,10 @@
+# Match the complete physical line address of a pending entry.
+module vexim_mshr_probe
+input valid u1
+input stored_line u64
+input query_line u64
+output hit u1
+wire same_line u1
+comb same_line eq stored_line query_line
+comb hit and valid same_line
+end

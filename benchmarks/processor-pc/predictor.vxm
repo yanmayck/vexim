@@ -1,0 +1,134 @@
+# Eight tagged entries, each storing a two-bit counter and a target within
+# the same 2 KiB page as its aligned branch instruction.
+module desktop_branch_predictor
+input clk u1
+input rst u1
+input fetch_pc u32
+input train_pc u32
+input train_target u32
+input train_valid u1
+input train_taken u1
+output predicted_pc u32
+
+wire fetch_index u3
+wire train_index u3
+wire fetch_tag u27
+wire train_tag u27
+wire fetch_page u21
+wire train_page u21
+wire target_page u21
+wire target_offset u9
+comb fetch_index slice fetch_pc 4 2
+comb train_index slice train_pc 4 2
+comb fetch_tag slice fetch_pc 31 5
+comb train_tag slice train_pc 31 5
+comb fetch_page slice fetch_pc 31 11
+comb train_page slice train_pc 31 11
+comb target_page slice train_target 31 11
+comb target_offset slice train_target 10 2
+
+wire near_target u1
+wire target_align u2
+wire aligned_target u1
+wire zero2 u2
+wire train_eligible u1
+wire train_write u1
+comb near_target eq target_page train_page
+comb target_align slice train_target 1 0
+comb zero2 const 0
+comb aligned_target eq target_align zero2
+comb train_eligible and near_target aligned_target
+comb train_write and train_valid train_eligible
+
+mem entries u38 8
+wire fetch_entry u38
+wire train_entry u38
+comb fetch_entry read entries fetch_index
+comb train_entry read entries train_index
+wire fetch_valid_0 u1
+wire train_valid_0 u1
+comb fetch_valid_0 const 0
+comb train_valid_0 const 0
+generate I 8
+wire index_${I} u3
+wire fetch_selected_${I} u1
+wire train_selected_${I} u1
+wire slot_valid_${I} u1
+wire mark_${I} u1
+wire next_valid_${I} u1
+wire fetch_hit_${I} u1
+wire train_hit_${I} u1
+wire fetch_valid_${I+1} u1
+wire train_valid_${I+1} u1
+comb index_${I} const ${I}
+comb fetch_selected_${I} eq fetch_index index_${I}
+comb train_selected_${I} eq train_index index_${I}
+comb mark_${I} and train_write train_selected_${I}
+comb next_valid_${I} or slot_valid_${I} mark_${I}
+sync slot_valid_${I} clk rst next_valid_${I}
+comb fetch_hit_${I} and slot_valid_${I} fetch_selected_${I}
+comb train_hit_${I} and slot_valid_${I} train_selected_${I}
+comb fetch_valid_${I+1} or fetch_valid_${I} fetch_hit_${I}
+comb train_valid_${I+1} or train_valid_${I} train_hit_${I}
+endgenerate
+
+wire retrieved_tag u27
+wire retrieved_counter_msb u1
+wire retrieved_offset u9
+wire fetch_tag_match u1
+wire fetch_hit u1
+wire predict_taken u1
+wire predicted_word u30
+wire predicted_target u32
+wire four u32
+wire fallthrough u32
+comb retrieved_tag slice fetch_entry 37 11
+comb retrieved_counter_msb slice fetch_entry 1 1
+comb retrieved_offset slice fetch_entry 10 2
+comb fetch_tag_match eq fetch_tag retrieved_tag
+comb fetch_hit and fetch_valid_8 fetch_tag_match
+comb predict_taken and fetch_hit retrieved_counter_msb
+comb predicted_word concat fetch_page retrieved_offset
+comb predicted_target concat predicted_word zero2
+comb four const 4
+comb fallthrough add fetch_pc four
+comb predicted_pc mux predict_taken predicted_target fallthrough
+
+wire prior_tag u27
+wire prior_counter u2
+wire train_tag_match u1
+wire existing_entry u1
+wire one2 u2
+wire two2 u2
+wire three2 u2
+wire initial_counter u2
+wire maximum u1
+wire minimum u1
+wire counter_inc u2
+wire counter_dec u2
+wire counter_up u2
+wire counter_down u2
+wire trained_counter u2
+wire next_counter u2
+wire target_counter u11
+wire next_entry u38
+comb prior_tag slice train_entry 37 11
+comb prior_counter slice train_entry 1 0
+comb train_tag_match eq train_tag prior_tag
+comb existing_entry and train_valid_8 train_tag_match
+comb one2 const 1
+comb two2 const 2
+comb three2 const 3
+comb initial_counter mux train_taken two2 one2
+comb maximum eq prior_counter three2
+comb minimum eq prior_counter zero2
+comb counter_inc add prior_counter one2
+comb counter_dec sub prior_counter one2
+comb counter_up mux maximum prior_counter counter_inc
+comb counter_down mux minimum prior_counter counter_dec
+comb trained_counter mux train_taken counter_up counter_down
+comb next_counter mux existing_entry trained_counter initial_counter
+comb target_counter concat target_offset next_counter
+comb next_entry concat train_tag target_counter
+write entries clk train_write train_index next_entry
+end

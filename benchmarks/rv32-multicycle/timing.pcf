@@ -1,0 +1,5 @@
+# iCEBreaker oscillator, button, PMOD and LED pins.
+set_io clk 35
+set_io rst 10
+set_io serial_in 4
+set_io serial_out 37

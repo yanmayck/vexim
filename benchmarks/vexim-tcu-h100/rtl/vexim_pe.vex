@@ -1,0 +1,51 @@
+module vexim_pe
+input clk u1
+input rst u1
+input act_in u8
+input weight_reg u8
+input acc_in u32
+wire t1 u8
+sync t1 clk rst act_in
+wire t2 u1
+comb t2 slice act_in 7 7
+wire t3 u8
+comb t3 const 255
+wire t4 u8
+comb t4 const 0
+wire t5 u8
+comb t5 mux t2 t3 t4
+wire t6 u16
+comb t6 concat t5 act_in
+wire t7 u1
+comb t7 slice weight_reg 7 7
+wire t8 u8
+comb t8 mux t7 t3 t4
+wire t9 u16
+comb t9 concat t8 weight_reg
+wire t10 u16
+comb t10 mul t6 t9
+wire t11 u16
+sync t11 clk rst t10
+wire t12 u16
+sync t12 clk rst t11
+wire t13 u16
+sync t13 clk rst t12
+wire t14 u1
+comb t14 slice t13 15 15
+wire t15 u16
+comb t15 const 65535
+wire t16 u16
+comb t16 const 0
+wire t17 u16
+comb t17 mux t14 t15 t16
+wire t18 u32
+comb t18 concat t17 t13
+wire t19 u32
+comb t19 add acc_in t18
+wire t20 u32
+sync t20 clk rst t19
+output act_out u8
+comb act_out copy t1
+output acc_out u32
+comb acc_out copy t20
+end

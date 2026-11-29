@@ -1,0 +1,5 @@
+set_io clk 35
+set_io button_n 10
+set_io done 37
+set_io fault 4
+set_io checksum_bit 47

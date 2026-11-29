@@ -1,0 +1,88 @@
+# Address decode for AArch64 stage-1 4 KiB descriptors, without LPA/LPA2.
+module arm64_descriptor
+input level u2
+input entry u64
+input va u48
+output table_desc u1
+output leaf u1
+output af u1
+output address u48
+
+wire one u1
+wire zero12 u12
+wire zero48 u48
+wire level1 u2
+wire level2 u2
+wire level3 u2
+wire kind_block u2
+wire kind_table_page u2
+comb one const 1
+comb zero12 const 0
+comb zero48 const 0
+comb level1 const 1
+comb level2 const 2
+comb level3 const 3
+comb kind_block const 1
+comb kind_table_page const 3
+
+wire kind u2
+wire block_kind u1
+wire table_page_kind u1
+wire at_l1 u1
+wire at_l2 u1
+wire at_l3 u1
+wire before_l3 u1
+comb kind slice entry 1 0
+comb block_kind eq kind kind_block
+comb table_page_kind eq kind kind_table_page
+comb at_l1 eq level level1
+comb at_l2 eq level level2
+comb at_l3 eq level level3
+comb before_l3 xor at_l3 one
+comb table_desc and before_l3 table_page_kind
+
+wire l1_block u1
+wire l2_block u1
+wire l3_page u1
+wire block u1
+wire accessed u1
+comb l1_block and at_l1 block_kind
+comb l2_block and at_l2 block_kind
+comb l3_page and at_l3 table_page_kind
+comb block or l1_block l2_block
+comb leaf or block l3_page
+comb accessed slice entry 10 10
+comb af and leaf accessed
+
+wire table_base u36
+wire page_offset u12
+wire table_address u48
+wire page_address u48
+comb table_base slice entry 47 12
+comb page_offset slice va 11 0
+comb table_address concat table_base zero12
+comb page_address concat table_base page_offset
+
+wire l1_base u18
+wire l2_base u27
+wire l1_offset u30
+wire l2_offset u21
+wire l1_address u48
+wire l2_address u48
+comb l1_base slice entry 47 30
+comb l2_base slice entry 47 21
+comb l1_offset slice va 29 0
+comb l2_offset slice va 20 0
+comb l1_address concat l1_base l1_offset
+comb l2_address concat l2_base l2_offset
+
+wire block_address u48
+wire leaf_address u48
+wire valid_address u48
+wire valid u1
+comb block_address mux l1_block l1_address l2_address
+comb leaf_address mux l3_page page_address block_address
+comb valid_address mux table_desc table_address leaf_address
+comb valid or table_desc leaf
+comb address mux valid valid_address zero48
+end

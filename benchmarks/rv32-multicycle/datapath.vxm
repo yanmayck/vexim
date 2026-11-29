@@ -1,0 +1,45 @@
+# Word-slice adder and one synchronous read port for the packed register bank.
+module rv32_slice
+param WIDTH 4
+param ADDR 8
+param DEPTH 256
+param WIDE 6
+param MASK 15
+param PACKED 5
+input clk u1
+input read_addr uADDR
+input write_addr uADDR
+input write_en u1
+input write_data uWIDTH
+output read_data uWIDTH
+mem registers uWIDTH DEPTH
+read_sync read_data registers clk read_addr
+write registers clk write_en write_addr write_data
+
+input lhs uWIDTH
+input rhs uWIDTH
+input invert_rhs u1
+input carry u1
+output sum uWIDE
+wire all_ones uWIDTH
+wire zeros uWIDTH
+wire one u1
+comb all_ones const $(MASK)
+comb zeros const 0
+comb one const 1
+wire mask uWIDTH
+wire adjusted_rhs uWIDTH
+comb mask mux invert_rhs all_ones zeros
+comb adjusted_rhs xor rhs mask
+
+# The low bit adds carry + 1, injecting carry into the actual addition.
+wire packed_lhs uPACKED
+wire packed_rhs uPACKED
+wire wide_lhs uWIDE
+wire wide_rhs uWIDE
+comb packed_lhs concat lhs carry
+comb packed_rhs concat adjusted_rhs one
+comb wide_lhs zext packed_lhs
+comb wide_rhs zext packed_rhs
+comb sum add wide_lhs wide_rhs
+end

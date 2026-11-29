@@ -1,0 +1,96 @@
+module vexim_pingpong_sram
+input clk u1
+input rst u1
+input rd u10
+input wr u10
+input rd_bank u1
+input wr_bank u1
+input enable u1
+input weight u1
+input lo u64
+input hi u64
+wire t1 u1
+comb t1 const 0
+wire t2 u1
+comb t2 eq weight t1
+wire t3 u1
+comb t3 eq wr_bank t1
+wire t4 u1
+comb t4 and enable t2
+wire t5 u1
+comb t5 and t4 t3
+mem act_bank_0_0 u64 1024
+wire t6 u64
+read_sync t6 act_bank_0_0 clk rd
+write act_bank_0_0 clk t5 wr lo
+mem act_bank_0_1 u64 1024
+wire t7 u64
+read_sync t7 act_bank_0_1 clk rd
+write act_bank_0_1 clk t5 wr hi
+wire t8 u1
+comb t8 eq weight t1
+wire t9 u1
+comb t9 const 1
+wire t10 u1
+comb t10 eq wr_bank t9
+wire t11 u1
+comb t11 and enable t8
+wire t12 u1
+comb t12 and t11 t10
+mem act_bank_1_0 u64 1024
+wire t13 u64
+read_sync t13 act_bank_1_0 clk rd
+write act_bank_1_0 clk t12 wr lo
+mem act_bank_1_1 u64 1024
+wire t14 u64
+read_sync t14 act_bank_1_1 clk rd
+write act_bank_1_1 clk t12 wr hi
+wire t15 u1
+comb t15 eq weight t9
+wire t16 u1
+comb t16 eq wr_bank t1
+wire t17 u1
+comb t17 and enable t15
+wire t18 u1
+comb t18 and t17 t16
+mem wgt_bank_0_0 u64 1024
+wire t19 u64
+read_sync t19 wgt_bank_0_0 clk rd
+write wgt_bank_0_0 clk t18 wr lo
+mem wgt_bank_0_1 u64 1024
+wire t20 u64
+read_sync t20 wgt_bank_0_1 clk rd
+write wgt_bank_0_1 clk t18 wr hi
+wire t21 u1
+comb t21 eq weight t9
+wire t22 u1
+comb t22 eq wr_bank t9
+wire t23 u1
+comb t23 and enable t21
+wire t24 u1
+comb t24 and t23 t22
+mem wgt_bank_1_0 u64 1024
+wire t25 u64
+read_sync t25 wgt_bank_1_0 clk rd
+write wgt_bank_1_0 clk t24 wr lo
+mem wgt_bank_1_1 u64 1024
+wire t26 u64
+read_sync t26 wgt_bank_1_1 clk rd
+write wgt_bank_1_1 clk t24 wr hi
+wire t27 u64
+comb t27 mux rd_bank t13 t6
+wire t28 u64
+comb t28 mux rd_bank t14 t7
+wire t29 u64
+comb t29 mux rd_bank t25 t19
+wire t30 u64
+comb t30 mux rd_bank t26 t20
+output act_lo u64
+comb act_lo copy t27
+output act_hi u64
+comb act_hi copy t28
+output wgt_lo u64
+comb wgt_lo copy t29
+output wgt_hi u64
+comb wgt_hi copy t30
+end
