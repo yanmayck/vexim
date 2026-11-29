@@ -1,0 +1,382 @@
+use std::env;
+use std::fs;
+use std::io::{self, BufWriter, Write};
+use std::path::Path;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Int8,
+    Dense,
+    Sparse,
+}
+
+struct Matrix {
+    values: Vec<i8>,
+    scales: Vec<i32>,
+    selectors: Vec<[usize; 2]>,
+    k: usize,
+    block: usize,
+}
+
+// Test nearby power-of-two scales to avoid sacrificing a whole bit of
+// resolution just to fit the largest value without clipping.
+fn block_exponent(group: &[f64]) -> i32 {
+    let peak = group.iter().fold(0.0_f64, |peak, &x| peak.max(x.abs()));
+    if peak == 0.0 {
+        return 0;
+    }
+    let upper = (peak / 7.0).log2().ceil().clamp(-127.0, 127.0) as i32;
+    let loss = |exponent| {
+        let step = 2.0_f64.powi(exponent);
+        group
+            .iter()
+            .map(|&x| {
+                let code = (x / step).round_ties_even().clamp(-7.0, 7.0);
+                (x - code * step).powi(2)
+            })
+            .sum::<f64>()
+    };
+    ((upper - 2).max(-127)..=upper)
+        .rev()
+        .min_by(|&a, &b| loss(a).total_cmp(&loss(b)))
+        .unwrap_or(upper)
+}
+
+impl Matrix {
+    fn quantize(
+        input: &[f64],
+        lanes: usize,
+        original_k: usize,
+        k: usize,
+        block: usize,
+        mode: Mode,
+        prune: bool,
+    ) -> Self {
+        let mut values = vec![0; lanes * k];
+        let mut scales = vec![0; lanes * k.div_ceil(block)];
+        let mut selectors = vec![[0, 1]; lanes * (k / 4)];
+        for lane in 0..lanes {
+            let mut row = vec![0.0; k];
+            row[..original_k].copy_from_slice(&input[lane * original_k..(lane + 1) * original_k]);
+            if prune {
+                for (index, group) in row.chunks_exact_mut(4).enumerate() {
+                    let mut order = [0, 1, 2, 3];
+                    order.sort_by(|&i, &j| group[j].abs().total_cmp(&group[i].abs()));
+                    for &i in &order[2..] {
+                        group[i] = 0.0;
+                    }
+                    let mut keep = [order[0], order[1]];
+                    keep.sort();
+                    selectors[lane * (k / 4) + index] = keep;
+                }
+            }
+            for (index, group) in row.chunks(block).enumerate() {
+                let exponent = if mode == Mode::Int8 {
+                    0
+                } else {
+                    block_exponent(group)
+                };
+                scales[lane * k.div_ceil(block) + index] = exponent;
+                let limit = if mode == Mode::Int8 {
+                    (-128.0, 127.0)
+                } else {
+                    (-7.0, 7.0)
+                };
+                for (j, &x) in group.iter().enumerate() {
+                    values[lane * k + index * block + j] = (x * 2.0_f64.powi(-exponent))
+                        .round_ties_even()
+                        .clamp(limit.0, limit.1)
+                        as i8;
+                }
+            }
+        }
+        Self {
+            values,
+            scales,
+            selectors,
+            k,
+            block,
+        }
+    }
+
+    fn value(&self, lane: usize, pos: usize) -> i8 {
+        self.values.get(lane * self.k + pos).copied().unwrap_or(0)
+    }
+    fn scale(&self, lane: usize, block: usize) -> i32 {
+        self.scales
+            .get(lane * self.k.div_ceil(self.block) + block)
+            .copied()
+            .unwrap_or(0)
+    }
+    fn select(&self, lane: usize, group: usize) -> [usize; 2] {
+        self.selectors
+            .get(lane * (self.k / 4) + group)
+            .copied()
+            .unwrap_or([0, 1])
+    }
+    fn scale_range(&self) -> (i32, i32) {
+        let mut range = None;
+        for (group, &exponent) in self.values.chunks(self.block).zip(&self.scales) {
+            if group.iter().any(|&x| x != 0) {
+                let (lo, hi) = range.unwrap_or((exponent, exponent));
+                range = Some((exponent.min(lo), exponent.max(hi)));
+            }
+        }
+        range.unwrap_or((0, 0))
+    }
+}
+
+fn aligned(value: i32, shift: i32) -> i32 {
+    if value == 0 {
+        return 0;
+    }
+    if shift >= 31 {
+        return if value > 0 { i32::MAX } else { i32::MIN };
+    }
+    if shift >= 0 {
+        return (i64::from(value) << shift).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    }
+    if shift <= -22 {
+        return 0;
+    }
+    let divisor = 1 << -shift;
+    let floor = value.div_euclid(divisor);
+    let remainder = value.rem_euclid(divisor);
+    floor + i32::from(remainder * 2 > divisor || (remainder * 2 == divisor && floor & 1 == 1))
+}
+
+fn nibble(lo: i8, hi: i8) -> u8 {
+    (lo as u8 & 15) | ((hi as u8 & 15) << 4)
+}
+
+struct Beat {
+    bank: u8,
+    address: u16,
+    data: [u8; 16],
+}
+
+fn stream(matrix: &Matrix, lane0: usize, mode: Mode, weights: bool) -> Vec<Beat> {
+    let mut beats = Vec::new();
+    let mut push = |bank, address: usize, data| {
+        beats.push(Beat {
+            bank,
+            address: address as u16,
+            data,
+        })
+    };
+    let lanes = |f: &dyn Fn(usize) -> u8| std::array::from_fn(|lane| f(lane0 + lane));
+    let k = matrix.k;
+    match mode {
+        Mode::Int8 => {
+            for i in 0..k {
+                let (bank, addr) = if weights {
+                    (2, i)
+                } else {
+                    ((i % 2) as u8, i / 2)
+                };
+                push(bank, addr, lanes(&|lane| matrix.value(lane, i) as u8));
+            }
+        }
+        Mode::Dense => {
+            for i in 0..k / 2 {
+                let (bank, addr) = if weights {
+                    (2, i)
+                } else {
+                    ((i % 2) as u8, i / 2)
+                };
+                push(
+                    bank,
+                    addr,
+                    lanes(&|lane| nibble(matrix.value(lane, 2 * i), matrix.value(lane, 2 * i + 1))),
+                );
+            }
+        }
+        Mode::Sparse if weights => {
+            for group in 0..k / 4 {
+                push(
+                    2,
+                    group,
+                    lanes(&|lane| {
+                        let [lo, hi] = matrix.select(lane, group);
+                        nibble(
+                            matrix.value(lane, 4 * group + lo),
+                            matrix.value(lane, 4 * group + hi),
+                        )
+                    }),
+                );
+            }
+            for pair in 0..k / 8 {
+                let mut data = [0; 16];
+                for (index, byte) in data.iter_mut().enumerate() {
+                    let group = 2 * pair + index / 8;
+                    let lane = lane0 + 2 * (index % 8);
+                    let [a, b] = matrix.select(lane, group);
+                    let [c, d] = matrix.select(lane + 1, group);
+                    *byte = (a | b << 2 | c << 4 | d << 6) as u8;
+                }
+                push(3, pair, data);
+            }
+        }
+        Mode::Sparse => {
+            for group in 0..k / 4 {
+                for bank in 0..2 {
+                    let i = 4 * group + 2 * bank;
+                    push(
+                        bank as u8,
+                        group,
+                        lanes(&|lane| nibble(matrix.value(lane, i), matrix.value(lane, i + 1))),
+                    );
+                }
+            }
+        }
+    }
+    if mode != Mode::Int8 {
+        for index in 0..k / matrix.block {
+            push(
+                if weights { 3 } else { 0 },
+                1024 + index,
+                lanes(&|lane| (matrix.scale(lane, index) + 127) as u8),
+            );
+        }
+    }
+    beats
+}
+
+fn read_input(path: &str, format: &str, count: usize) -> io::Result<Vec<f64>> {
+    let raw = fs::read(path)?;
+    let values: Vec<f64> = match format {
+        "i8" if raw.len() == count => raw.iter().map(|&x| f64::from(x as i8)).collect(),
+        "f32" if raw.len() == count * 4 => raw
+            .chunks_exact(4)
+            .map(|bytes| f64::from(f32::from_le_bytes(bytes.try_into().unwrap())))
+            .collect(),
+        _ => {
+            return Err(io::Error::other(format!(
+                "{path}: invalid format or file length"
+            )))
+        }
+    };
+    if values.iter().any(|x| !x.is_finite()) {
+        return Err(io::Error::other(format!("{path}: non-finite input")));
+    }
+    Ok(values)
+}
+
+fn word(out: &mut impl Write, value: u32) -> io::Result<()> {
+    out.write_all(&value.to_le_bytes())
+}
+
+fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let [m, n, k, mode, block, format, a_path, b_path, output] = args else {
+        return Err("usage: vexim-nn M N K int8|mx4|mx4-2:4 16|32 i8|f32 A B OUTPUT".into());
+    };
+    let (m, n, original_k, block) = (
+        m.parse::<usize>()?,
+        n.parse::<usize>()?,
+        k.parse::<usize>()?,
+        block.parse::<usize>()?,
+    );
+    if !(1..=4096).contains(&m)
+        || !(1..=4096).contains(&n)
+        || !(1..=2048).contains(&original_k)
+        || !matches!(block, 16 | 32)
+    {
+        return Err("M/N must be 1..4096, K 1..2048, block 16 or 32".into());
+    }
+    let mode = match mode.as_str() {
+        "int8" => Mode::Int8,
+        "mx4" => Mode::Dense,
+        "mx4-2:4" => Mode::Sparse,
+        _ => return Err("unknown execution mode".into()),
+    };
+    let k = if mode == Mode::Int8 {
+        original_k
+    } else {
+        original_k.div_ceil(block) * block
+    };
+    let a_input = read_input(a_path, format, m * original_k)?;
+    let b_input = read_input(b_path, format, original_k * n)?;
+    let mut transposed = vec![0.0; b_input.len()];
+    for x in 0..original_k {
+        for y in 0..n {
+            transposed[y * original_k + x] = b_input[x * n + y];
+        }
+    }
+    let a = Matrix::quantize(&a_input, m, original_k, k, block, mode, false);
+    let b = Matrix::quantize(
+        &transposed,
+        n,
+        original_k,
+        k,
+        block,
+        mode,
+        mode == Mode::Sparse,
+    );
+    let (a_lo, a_hi) = a.scale_range();
+    let (b_lo, b_hi) = b.scale_range();
+    let capacity_bits = (k * 64).next_power_of_two().ilog2() as i32;
+    let base = if mode == Mode::Int8 {
+        0
+    } else {
+        (a_lo + b_lo).max(a_hi + b_hi + capacity_bits - 29)
+    };
+    let mut out = BufWriter::new(fs::File::create(Path::new(output))?);
+    out.write_all(b"VXM4")?;
+    for value in [
+        m as u32,
+        n as u32,
+        original_k as u32,
+        k as u32,
+        mode as u32,
+        block as u32,
+        base as u32,
+        (m.div_ceil(32) * n.div_ceil(32)) as u32,
+    ] {
+        word(&mut out, value)?;
+    }
+    for row in (0..m).step_by(32) {
+        for col in (0..n).step_by(32) {
+            for (matrix, start, weights) in [
+                (&a, row, false),
+                (&a, row + 16, false),
+                (&b, col, true),
+                (&b, col + 16, true),
+            ] {
+                let beats = stream(matrix, start, mode, weights);
+                word(&mut out, beats.len() as u32)?;
+                for beat in beats {
+                    out.write_all(&beat.address.to_le_bytes())?;
+                    out.write_all(&[beat.bank])?;
+                    out.write_all(&beat.data)?;
+                }
+            }
+        }
+    }
+    for row in 0..m {
+        for col in 0..n {
+            let mut sum = 0_i32;
+            for (index, start) in (0..k).step_by(block).enumerate() {
+                let product = (start..(start + block).min(k))
+                    .map(|pos| i32::from(a.value(row, pos)) * i32::from(b.value(col, pos)))
+                    .sum();
+                sum = sum.saturating_add(aligned(
+                    product,
+                    a.scale(row, index) + b.scale(col, index) - base,
+                ));
+            }
+            word(&mut out, sum as u32)?;
+        }
+    }
+    out.flush()?;
+    Ok(())
+}
+
+fn main() -> std::process::ExitCode {
+    match run(&env::args().skip(1).collect::<Vec<_>>()) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}

@@ -10,6 +10,9 @@ The [processor architecture experiments](benchmarks/processors-next/README.md)
 extend the benchmarks with tiled INT8 GEMM, CVA6 RV64 firmware execution, and
 a mobile SoC with DMA-fed sensor offload.
 
+The [Vexim-TCU v4 report](benchmarks/vexim-tcu-v4/report.md) covers 4-bit
+microscaling with INT8 fallback, a four-tile mesh, and an Edge AI power budget.
+
 ## Measured results
 
 ![LUT4 counts and post-route clock frequencies for three RTL blocks on two iCE40 devices](benchmarks/fpga-comparison.png)

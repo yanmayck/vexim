@@ -1,0 +1,63 @@
+"""Configure bounded ASAP7 mapping for a v4 tile and mesh."""
+import argparse
+from pathlib import Path
+import shutil
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--orfs", type=Path, required=True)
+    parser.add_argument("--period-ps", type=int, default=1800)
+    args = parser.parse_args()
+    if args.period_ps <= 0:
+        parser.error("the period must be positive")
+
+    bench = Path(__file__).resolve().parents[1]
+    platform = args.orfs.resolve() / "flow/platforms/asap7"
+    ram = "fakeram_2048x128"
+    icg = "ICGx1_ASAP7_75t_R"
+    for top in ("tile", "mesh"):
+        output = args.output.resolve() / top
+        output.mkdir(parents=True, exist_ok=True)
+        for source in ("tile.sv", "mesh.sv"):
+            shutil.copyfile(bench / source, output / source)
+        icg_def = output / "icg.sv"
+        icg_def.write_text(f"(* blackbox *) module {icg}(input CLK, ENA, SE, output GCLK); endmodule\n")
+        sdc = output / "clock.sdc"
+        sdc.write_text(f"""create_clock -name clk -period {args.period_ps} [get_ports clk]
+set_input_delay -clock clk {args.period_ps/10:g} [lsearch -all -inline -not -exact [all_inputs] [get_ports clk]]
+set_output_delay -clock clk {args.period_ps/10:g} [all_outputs]
+""")
+        design = f"vexim_tcu_v4_{top}"
+        macro_files = {
+            "ADDITIONAL_LEFS": platform / "lef" / f"{ram}.lef",
+            "ADDITIONAL_LIBS": platform / "lib/NLDM" / f"{ram}.lib",
+        }
+        ram_def = platform / "verilog" / f"{ram}.sv"
+        for required in (*macro_files.values(), ram_def):
+            if not required.is_file():
+                raise FileNotFoundError(required)
+        config = {
+            "DESIGN_NICKNAME": design, "DESIGN_NAME": design, "PLATFORM": "asap7",
+            "SYNTH_HDL_FRONTEND": "slang", "VERILOG_DEFINES": "-DTCU4_ASAP7",
+            "SYNTH_BLACKBOXES": icg,
+            "SYNTH_MEMORY_MAX_BITS": 8192,
+            "ADDER_MAP_FILE": "",
+            "VERILOG_FILES": " ".join(map(str, (output / "tile.sv", output / "mesh.sv", icg_def, ram_def))),
+            "SDC_FILE": sdc, "GDS_ALLOW_EMPTY": ram, "SLEW_MARGIN": 35,
+            "HOLD_SLACK_MARGIN": 20, "MACRO_PLACE_HALO": "5 5",
+            # IR analysis is separate from extraction and OpenSTA power.
+            "PWR_NETS_VOLTAGES": "", "GND_NETS_VOLTAGES": "",
+            **macro_files,
+        }
+        if top == "tile":
+            config.update(DIE_AREA="0 0 480 420", CORE_AREA="5 5 475 415", PLACE_DENSITY="0.45")
+        else:
+            # Map the NoC independently and link the actual mapped tile four times.
+            config["SYNTH_BLACKBOXES"] = f"{icg} vexim_tcu_v4_tile"
+        (output / "config.mk").write_text("".join(f"export {key} = {value}\n" for key, value in config.items()))
+
+
+if __name__ == "__main__":
+    main()
