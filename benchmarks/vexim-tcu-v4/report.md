@@ -8,7 +8,7 @@ A v4 demonstrou a execução de INT8 e de inteiro de 4 bits com microscaling nas
 - Cada tile tem uma matriz de 16 × 16 PEs com difusão de operandos por linhas e colunas. Cada PE reutiliza dois multiplicadores pequenos no INT8 e emite duas multiplicações INT4 independentes por ciclo em modo compactado. Em 2:4, cada peso conserva dois índices por grupo de quatro, e o PE reúne as duas ativações correspondentes. O pico 2:4 expresso em operações equivalentes densas conta também os dois zeros omitidos.
 - A soma de cada bloco permanece em 21 bits dentro dos PEs. Dezesseis shifters, um por linha, alinham essas somas para a escala comum de saída. Shifts à direita arredondam para o par mais próximo. A acumulação ao longo de K satura em INT32. As 16 escritas de alinhamento por bloco representam um custo importante em ciclos.
 - Quatro bancos SRAM de 2.048 × 128 bits fornecem 128 KiB por tile. A e B são compartilhados pelos vizinhos a leste e ao sul por links registrados de 128 bits. Cada beat tem um consumidor local e um vizinho. O DMA prepara um frame de cada vez e o próximo frame espera a saída do atual.
-- O clock dos acumuladores parciais é chaveado por linha. Cada PE também isola as entradas dos multiplicadores e mantém o acumulador quando seus termos estão inativos. O teste com A todo zero registrou 192 pulsos de linha para limpar acumuladores, equivalentes a 1,60% dos 11.968 pulsos de uma implementação que os clockasse durante todo o frame. Essa contagem cobre os registradores parciais e independe da estimativa de potência.
+- O clock dos acumuladores parciais é chaveado por linha. Cada PE também isola as entradas dos multiplicadores e mantém o acumulador quando seus termos estão inativos. O teste com A todo zero registrou 192 pulsos de linha para limpar acumuladores, equivalentes a 1,60% dos 11.968 pulsos de uma implementação que acionasse o clock dos acumuladores a cada ciclo do frame. Essa contagem cobre os registradores parciais e independe da estimativa de potência.
 - O RTL da v4 é SystemVerilog. O `vexim-nn` em Rust empacota comandos para a malha a partir de matrizes FP32 ou INT8, gera a referência escalar e pode podar os pesos por magnitude em 2:4. A orquestração Python importa o subconjunto ONNX da v3 e executa viés, requantização, ReLU, GELU, LayerNorm, atenção causal e resíduos no host. Os ciclos e a contagem de operações abaixo cobrem as projeções realizadas no Verilator e o tráfego modelado.
 
 ## Resultado de simulação
@@ -38,7 +38,7 @@ A referência calcula a mesma multiplicação em FP32. As linhas de A têm quatr
 | 20× | 26,821 / 0,92839 | 5,606 / 0,98507 | 8,627 / 0,97700 | 38,448 / 0,89272 | 0,134 / 0,99964 |
 | 30× | 35,839 / 0,95292 | 10,294 / 0,98659 | 14,164 / 0,98152 | 76,416 / 0,89564 | 0,310 / 0,99960 |
 
-No teste de 30×, B16 reduziu o MSE em **71,3%** frente ao INT4 convencional. A poda simples em 2:4 perdeu informação, com efeito maior que o ganho de microscaling nesses casos. Os pesos são sintéticos. O teste não cobre perplexidade, geração de texto ou qualidade de um LLM real.
+No teste de 30×, B16 reduziu o MSE em **71,3%** frente ao INT4 convencional. A poda simples em 2:4 perdeu informação, com efeito maior que o ganho de microscaling nesses casos. Os pesos são sintéticos. Perplexidade, geração de texto e qualidade em modelos treinados ficam fora do escopo desse teste.
 
 ### Transformer e tráfego de SRAM
 
@@ -51,6 +51,8 @@ No teste de 30×, B16 reduziu o MSE em **71,3%** frente ao INT4 convencional. A 
 
 As seis projeções produziram 16.128 valores que foram conferidos bit a bit em cada modo. Os ciclos em B32 esparso caíram 40,2% e o total de leitura mais escrita DMA caiu 28,3% frente ao INT8. O GEMM 64 × 64 × 256 com os mesmos pesos já podados produziu saídas idênticas nos modos B32 denso e 2:4. Nesse GEMM, a v4 fez 2.784, 1.828 e 1.572 ciclos e leu 65.536, 34.816 e 30.720 bytes em INT8, B32 denso e B32 2:4. Cada modo escreveu 16.384 bytes. Os contadores incluem padding e os quatro streams. Os bytes encaminhados internamente igualaram os bytes lidos externamente, pois cada beat foi entregue a dois tiles.
 
+Na mesma dimensão de GEMM, a v3 em 2:4 fez 1.296 ciclos e leu 57.856 bytes. A v4 B32 esparsa leu 46,9% menos bytes e levou 21,3% mais ciclos. A diferença de ciclos inclui os shifts de bloco, o escalonamento DMA sem prefetch e a escrita INT32. Os fixtures das duas versões são independentes. [Contadores e configuração da v3](../vexim-tcu-v3/README.md)
+
 ## Comparação física e comercial
 
 | Projeto e escopo | Precisão do pico | TOPS de pico | Potência de referência | TOPS/W | Área | TOPS/mm² |
@@ -60,10 +62,13 @@ As seis projeções produziram 16.128 valores que foram conferidos bit a bit em 
 | Vexim-TCU v4, um tile ASAP7 | INT8 denso | — | — | — | — | — |
 | Vexim-TCU v4, um tile ASAP7 | INT4/E8M0 denso | — | — | — | — | — |
 | Vexim-TCU v4, um tile ASAP7 | INT4/E8M0 2:4, equivalente denso | — | — | — | — | — |
+| Vexim-TCU v4, 2 × 2 ASAP7 sintetizado | INT8 / INT4/E8M0 | — | — | — | 0,318 mm² de células + macros | — |
 | Hailo-10H, referência comercial | INT8 / INT4 | 20 / 40 | 2,5 W | 8 / 16 | — | — |
 | Axelera Metis, referência comercial | INT8 | 214 | — | 15 | — | — |
 
 Os números v2 usam STA e estimativa vectorless no ponto varrido de 0,93388 GHz. Essa variante registrou 817 violações de transição. A revisão ECO v3 sobre o mesmo tile teve 77 violações de transição residuais. A área da malha v3 é soma de instâncias e SRAMs na netlist mapeada.
+
+A síntese da malha v4 totalizou 1.234.881 células padrão, incluindo 64 clock gates, e 16 SRAMs preditivas. A área mapeada de 0,31796 mm² ficou 61,2% abaixo da v3. A redução vem das SRAMs, que passaram de 64 para 16 macros. A lógica padrão cresceu de 0,11122 para 0,14069 mm². O tile isolado antes do posicionamento tem 308.079 células padrão e quatro SRAMs em 0,07941 mm² mapeados.
 
 As referências de TOPS e potência comercial vêm dos valores solicitados. Os números do Hailo pressupõem que 2,5 W se aplica a ambos os modos nas condições de pico. As áreas comerciais e as fronteiras exatas de consumo são desconhecidas para essa comparação. [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
 
@@ -71,7 +76,9 @@ O cálculo contabiliza um MAC como duas operações. O pico ideal por tile é `5
 
 ### Orçamento de placa
 
-O modelo usa quatro tiles, 150 mW para NoC e DMA, 250 mW para host embutido, 250 mW de base para PHY e 200 mW de base para LPDDR5. Acrescenta 20 pJ por bit externo transferido e usa 88% de eficiência dos reguladores. O teto de interface é 32 GB/s. O throughput é limitado pelos ciclos simulados, pela largura de banda e pela potência de entrada. Cada GB/s de tráfego soma 160 mW nas cargas, antes dos reguladores. São hipóteses de dimensionamento para um endpoint de 2,5 W. O modelo cobre a carga GEMM usada na tabela, inclui leitura e escrita dos resultados INT32 e atribui uma verba de consumo ao host. As atividades e a potência efetiva de PHY, DRAM e host dependem da placa.
+O modelo usa quatro tiles, 150 mW para NoC e DMA, 250 mW para host embutido, 250 mW de base para PHY e 200 mW de base para LPDDR5. Acrescenta 20 pJ por bit externo transferido e usa 88% de eficiência dos reguladores. O teto de interface é 32 GB/s. O throughput é limitado pelos ciclos simulados, pela largura de banda e pela potência de entrada. Cada GB/s de tráfego soma 160 mW nas cargas, antes dos reguladores. São hipóteses de dimensionamento para um endpoint de 2,45 W, com margem de 50 mW até 2,5 W. O modelo cobre a carga GEMM usada na tabela, inclui leitura e escrita dos resultados INT32 e atribui uma verba de consumo ao host. As atividades e a potência efetiva de PHY, DRAM e host dependem da placa.
+
+Mesmo se os quatro tiles consumissem 0 W, o orçamento reservaria 1,306 W nas cargas para transferência, o suficiente para 8,16 GB/s. Com 44,52 operações equivalentes por byte no GEMM 2:4, isso limitaria o sistema a 0,363 TOPS e cerca de 0,15 TOPS/W. A intensidade desse programa e o custo assumido da LPDDR5 limitam a comparação antes de considerar a eficiência do núcleo.
 
 ## Reprodução e auditoria
 
@@ -99,11 +106,8 @@ python3 "$bench/physical/prepare.py" "$build/asap7" --orfs "$orfs"
 tile=$(realpath "$build/asap7/tile")
 "$bench/physical/run.sh" "$orfs" "$tile/config.mk" finish
 "$bench/physical/mesh.sh" "$orfs" "$build/asap7"
-cp "$bench/physical/power.tcl" "$tile/"
-"$bench/physical/run.sh" "$orfs" "$tile/config.mk" run \
-  RUN_SCRIPT="$tile/power.tcl" RUN_LOG_NAME_STEM=power
-"$bench/physical/run.sh" "$orfs" "$tile/config.mk" drc
+"$bench/physical/audit.sh" "$orfs" "$tile/config.mk"
 python3 "$bench/physical/measure.py" "$build" --require-clean
 ```
 
-O limite por processo é 9 GiB de espaço virtual. Um observador amostra a soma de RSS do contêiner a cada segundo e o interrompe acima de 9,75 GiB. A soma pode contar páginas compartilhadas mais de uma vez e a amostragem pode perder picos menores que o intervalo. A síntese da malha mapeia os links DMA e resolve as quatro instâncias do tile usando a sua netlist ASAP7 já mapeada. A auditoria de fechamento distingue DRC do roteador, DRC do GDS com KLayout e STA com SPEF. O ASAP7 é preditivo e as SRAMs FakeRAM têm LEF e Liberty, com interior ausente do GDS. [ASAP7 em ORFS](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/tree/8ba54e723175036fbe1a3541c7a1141cfc4f83b9/flow/platforms/asap7)
+O limite por processo é 9 GiB de espaço virtual. Um observador executado no próprio contêiner amostra a soma de RSS do contêiner a cada segundo e o interrompe acima de 9,5 GiB. A soma pode contar páginas compartilhadas mais de uma vez e a amostragem pode perder picos menores que o intervalo. A síntese da malha mapeia os links DMA e resolve as quatro instâncias do tile usando a sua netlist ASAP7 já mapeada. A auditoria de fechamento distingue DRC do roteador, DRC do GDS com KLayout e STA com SPEF. O ASAP7 é preditivo e as SRAMs FakeRAM têm LEF e Liberty, com interior ausente do GDS. [ASAP7 em ORFS](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/tree/8ba54e723175036fbe1a3541c7a1141cfc4f83b9/flow/platforms/asap7)

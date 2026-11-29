@@ -31,7 +31,7 @@ def budget(work, clock_hz, core_power):
     regulator_efficiency = 0.88
     energy_per_bit = 20e-12
     interface_bytes_per_sec = 32e9
-    power_limit = 2.5
+    power_target = 2.45  # Reserve 50 mW below the board limit of 2.5 W.
     cycles = work["cycles"]
     operations = work["logical_dense_ops"]
     payload = work["dma_read_bytes"] + work["dma_write_bytes"]
@@ -41,8 +41,8 @@ def budget(work, clock_hz, core_power):
     # A slower external link can further stall the schedule.
     unconstrained_bw = min(interface_bytes_per_sec, payload / compute_seconds)
     fixed = sum(rails_fixed.values())
-    feasible = fixed < power_limit * regulator_efficiency
-    max_bw = max(0, (power_limit * regulator_efficiency - fixed) / (energy_per_bit * 8))
+    feasible = fixed < power_target * regulator_efficiency
+    max_bw = max(0, (power_target * regulator_efficiency - fixed) / (energy_per_bit * 8))
     bw = min(unconstrained_bw, max_bw)
     board_power = (fixed + bw * 8 * energy_per_bit) / regulator_efficiency
     tops = intensity * bw / 1e12
@@ -50,7 +50,7 @@ def budget(work, clock_hz, core_power):
         "fixed_rail_w": rails_fixed, "regulator_efficiency": regulator_efficiency,
         "transfer_energy_pj_per_bit": energy_per_bit * 1e12, "interface_gb_per_second": interface_bytes_per_sec / 1e9,
         "byte_boundary": "model GEMM ingress and INT32 egress including padding",
-        "feasible_at_budget": feasible, "board_limit_w": power_limit,
+        "feasible_at_budget": feasible, "board_limit_w": 2.5, "board_target_w": power_target,
         "compute_only_dense_equivalent_tops": operations / compute_seconds / 1e12,
         "unthrottled_board_w": (fixed + unconstrained_bw * 8 * energy_per_bit) / regulator_efficiency,
         "budgeted_gb_per_second": bw / 1e9, "budgeted_board_w": board_power,
@@ -65,6 +65,7 @@ def collect(output, variant):
     logs, results = tile / "logs" / scope, tile / "results" / scope
     routing = read_json(logs / "5_2_route.json")
     timing = read_json(logs / "6_report.json")
+    synthesis = read_json(logs / "1_synth.json")
     global_timing = read_json(logs / "5_1_grt.json")
     drc = logs / "6_drc.log"
     drc_text = drc.read_text() if drc.is_file() else ""
@@ -76,7 +77,8 @@ def collect(output, variant):
     for activity, body in re.findall(r"TCU_ACTIVITY activity=([.\d]+)(.*?)(?=TCU_ACTIVITY|\Z)", power_text, re.S):
         totals = re.search(r"^Total\s+([eE.+\-\d]+)\s+([eE.+\-\d]+)\s+([eE.+\-\d]+)\s+([eE.+\-\d]+)", body, re.M)
         if totals:
-            power[activity] = dict(zip(("internal_w", "switching_w", "leakage_w", "total_w"), map(float, totals.groups())))
+            totals_by_kind = zip(("internal_w", "switching_w", "leakage_w", "total_w"), map(float, totals.groups()))
+            power[str(float(activity))] = dict(totals_by_kind)
     files = {name: digest(results / name) for name in ("6_final.gds", "6_final.def", "6_final.spef")}
     physical = {
         "variant": variant,
@@ -94,6 +96,8 @@ def collect(output, variant):
         "period_ps": float(period.group(1)) if period else None,
         "power_by_transition_per_clock_cycle": power,
         "predictive_sram_abstract": "fakeram_2048x128",
+        "synthesis": {k.removeprefix("synth__design__instance__"): v for k, v in synthesis.items()
+                      if k.startswith("synth__design__instance__")},
         "global_route_metrics": {k: v for k, v in global_timing.items() if "timing__" in k or "route__" in k},
         "artifact_sha256": files,
     }
