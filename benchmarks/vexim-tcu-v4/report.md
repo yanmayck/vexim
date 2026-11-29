@@ -59,9 +59,9 @@ Na mesma dimensão de GEMM, a v3 em 2:4 fez 1.296 ciclos e leu 57.856 bytes. A v
 |---|---|---:|---:|---:|---:|---:|
 | Vexim-TCU v2, um tile ASAP7 pós-rota | INT8 denso | 0,478 | 130,24 mW | 3,67 | 0,253 mm² de die | 1,89 |
 | Vexim-TCU v3, 2 × 2 ASAP7 sintetizado | INT8 denso / 2:4 equivalentes | — | — | — | 0,820 mm² de células + macros | — |
-| Vexim-TCU v4, um tile ASAP7 | INT8 denso | — | — | — | — | — |
-| Vexim-TCU v4, um tile ASAP7 | INT4/E8M0 denso | — | — | — | — | — |
-| Vexim-TCU v4, um tile ASAP7 | INT4/E8M0 2:4, equivalente denso | — | — | — | — | — |
+| Vexim-TCU v4, um tile ASAP7, estimativa da rota global | INT8 denso | 0,116 | 18,38 mW | 6,33 | 0,2016 mm² de die | 0,58 |
+| Vexim-TCU v4, um tile ASAP7, estimativa da rota global | INT4/E8M0 denso | 0,233 | 18,38 mW | 12,66 | 0,2016 mm² de die | 1,15 |
+| Vexim-TCU v4, um tile ASAP7, estimativa da rota global | INT4/E8M0 2:4, equivalente denso | 0,465 | 18,38 mW | 25,33 | 0,2016 mm² de die | 2,31 |
 | Vexim-TCU v4, 2 × 2 ASAP7 sintetizado | INT8 / INT4/E8M0 | — | — | — | 0,318 mm² de células + macros | — |
 | Hailo-10H, referência comercial | INT8 / INT4 | 20 / 40 | 2,5 W | 8 / 16 | — | — |
 | Axelera Metis, referência comercial | INT8 | 214 | — | 15 | — | — |
@@ -74,15 +74,19 @@ O primeiro CTS a 1,8 ns encontrou folga de setup de −1,944 ns em estimativa de
 
 O checkpoint de roteamento global fechou em zero excesso de capacidade e zero violações estimadas de setup, hold e transição. As folgas estimadas foram +908,83 ps para setup e +29,18 ps para hold. O pico de memória do OpenROAD nessa etapa foi 5,49 GiB. Os [dados da execução física](evidence/physical.json) separam essa etapa das checagens com SPEF.
 
+O monitor interrompeu três tentativas de rota detalhada, com janelas de 4, 2 e 1 células da grade, entre 9.969.876 e 9.971.248 KiB de RSS agregado, aproximadamente 9,51 GiB. Todas chegaram à primeira iteração de otimização do TritonRoute. Os checkpoints de rota global e acesso aos pinos foram preservados. O GDSII final, o SPEF e a contagem independente de DRC ficaram pendentes.
+
 As referências de TOPS e potência comercial vêm dos valores solicitados. Os números do Hailo pressupõem que 2,5 W se aplica a ambos os modos nas condições de pico. As áreas comerciais e as fronteiras exatas de consumo são desconhecidas para essa comparação. [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
 
-O cálculo contabiliza um MAC como duas operações. O pico ideal por tile é `512 × f` em INT8, `1024 × f` em INT4/E8M0 denso e `2048 × f` equivalente denso em 2:4, com `f` em Hz. A densidade usa o die inteiro, incluindo áreas de SRAM, margens e roteamento. O script `physical/measure.py` calcula as métricas somente quando existem SPEF, relógio e potência no mesmo ponto com setup e hold fechados.
+O cálculo contabiliza um MAC como duas operações. O pico ideal por tile é `512 × f` em INT8, `1024 × f` em INT4/E8M0 denso e `2048 × f` equivalente denso em 2:4, com `f` em Hz. A densidade usa o die inteiro, incluindo áreas de SRAM, margens e roteamento. As projeções da v4 usam o clock de 227,27 MHz e a mesma potência vectorless de 18,38 mW para todos os modos. O OpenSTA avisou que a propagação dessa atividade padrão não convergiu. Os números de eficiência da v4 são provisórios e a comparação com a eficiência comercial segue aberta. O script `physical/measure.py` só preenche o campo pós-rota com SPEF e uma medição de potência no mesmo ponto de clock com setup e hold fechados.
 
 ### Orçamento de placa
 
 O modelo usa quatro tiles, 150 mW para NoC e DMA, 250 mW para host embutido, 250 mW de base para PHY e 200 mW de base para LPDDR5. Acrescenta 20 pJ por bit externo transferido e usa 88% de eficiência dos reguladores. O teto de interface é 32 GB/s. O throughput é limitado pelos ciclos simulados, pela largura de banda e pela potência de entrada. Cada GB/s de tráfego soma 160 mW nas cargas, antes dos reguladores. São hipóteses de dimensionamento para um endpoint de 2,45 W, com margem de 50 mW até 2,5 W. O modelo cobre a carga GEMM usada na tabela, inclui leitura e escrita dos resultados INT32 e atribui uma verba de consumo ao host. As atividades e a potência efetiva de PHY, DRAM e host dependem da placa.
 
 Mesmo se os quatro tiles consumissem 0 W, o orçamento reservaria 1,306 W nas cargas para transferência, o suficiente para 8,16 GB/s. Com 44,52 operações equivalentes por byte no GEMM 2:4, isso limitaria o sistema a 0,363 TOPS e cerca de 0,15 TOPS/W. A intensidade desse programa e o custo assumido da LPDDR5 limitam a comparação antes de considerar a eficiência do núcleo.
+
+Com a potência preliminar de roteamento global, a projeção da malha para esse GEMM esparso é **0,303 TOPS equivalentes a 2,29 W**, ou **0,133 TOPS/W**. A placa é um modelo de orçamento, com frequência e consumo de núcleo estimados e ciclos e bytes vindos do Verilator.
 
 ## Reprodução e auditoria
 
@@ -108,7 +112,8 @@ export ORFS_IMAGE=openroad/orfs@sha256:581c019dc97bfd0a5fe3f71cfbf3f6781c9922c48
 export ORFS_THREADS=1
 python3 "$bench/physical/prepare.py" "$build/asap7" --orfs "$orfs"
 tile=$(realpath "$build/asap7/tile")
-"$bench/physical/run.sh" "$orfs" "$tile/config.mk" finish
+"$bench/physical/run.sh" "$orfs" "$tile/config.mk" grt
+"$bench/physical/route.sh" "$orfs" "$tile/config.mk"
 "$bench/physical/mesh.sh" "$orfs" "$build/asap7"
 "$bench/physical/audit.sh" "$orfs" "$tile/config.mk"
 python3 "$bench/physical/measure.py" "$build" --require-clean

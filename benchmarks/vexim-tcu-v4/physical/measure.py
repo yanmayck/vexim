@@ -58,6 +58,23 @@ def budget(work, clock_hz, core_power):
     }
 
 
+def performance(workloads, period_ps, tile_w, die_um2):
+    clock = 1e12 / period_ps
+    work_by_mode = {"int8": "gemm64_int8", "mx4": "gemm64_dense", "mx4-2:4": "gemm64_sparse"}
+    data = {}
+    for mode, ops_per_cycle in (("int8", 512), ("mx4", 1024), ("mx4-2:4", 2048)):
+        peak = ops_per_cycle * clock / 1e12
+        data[mode] = {
+            "tile_peak_dense_equivalent_tops": peak,
+            "tile_peak_dense_equivalent_tops_per_w": peak / tile_w,
+            "tile_peak_dense_equivalent_tops_per_mm2": peak / (die_um2 * 1e-6),
+        }
+        workload = work_by_mode[mode]
+        if workload in workloads:
+            data[mode]["board_model"] = budget(workloads[workload], clock, tile_w)
+    return data
+
+
 def collect(output, variant):
     asap7 = output / "asap7"
     scope = Path("asap7/vexim_tcu_v4_tile") / variant
@@ -106,19 +123,31 @@ def collect(output, variant):
     model = {}
     if (physical["period_ps"] and "0.1" in power and physical["die_um2"] and
             files["6_final.spef"] and physical["setup_violations"] == physical["hold_violations"] == 0):
-        f = 1e12 / physical["period_ps"]
-        tile_w = power["0.1"]["total_w"]
-        for name, ops_per_cycle in (("int8", 512), ("mx4", 1024), ("mx4-2:4", 2048)):
-            peak = ops_per_cycle * f / 1e12
-            model[name] = {
-                "tile_peak_dense_equivalent_tops": peak,
-                "tile_peak_dense_equivalent_tops_per_w": peak / tile_w,
-                "tile_peak_dense_equivalent_tops_per_mm2": peak / (physical["die_um2"] * 1e-6),
-            }
-        for name, kind in (("gemm64_int8", "int8"), ("gemm64_dense", "mx4"), ("gemm64_sparse", "mx4-2:4")):
-            if name in workloads:
-                model[kind]["board_model"] = budget(workloads[name], f, tile_w)
-    return {"tile": physical, "mesh": mesh, "performance": model}
+        model = performance(workloads, physical["period_ps"], power["0.1"]["total_w"], physical["die_um2"])
+
+    # Keep estimates from global wires distinct from any results after RCX.
+    grt_sdc = results / "5_1_grt.sdc"
+    sdc_text = grt_sdc.read_text() if grt_sdc.is_file() else ""
+    planned = re.search(r"^create_clock -name clk -period ([.\d]+)", sdc_text, re.M)
+    grt_power = global_timing.get("globalroute__power__total")
+    grt_area = global_timing.get("globalroute__design__die__area")
+    estimate = {}
+    if planned and grt_power and grt_area and global_timing.get("globalroute__timing__setup__ws", -1) >= 0:
+        grt_period = float(planned.group(1))
+        estimate = {"period_ps": grt_period, "tile_power_w": grt_power,
+                    "power_annotation_nonconvergence_warnings": global_timing.get(
+                        "globalroute__flow__warnings__count:STA-2402", 0),
+                    "performance": performance(workloads, grt_period, grt_power, grt_area)}
+    route_memory_stops = {}
+    for window, filename in ((4, "route-window4-memory-limit.log"),
+                             (2, "route-window2-memory-limit.log"), (1, "tile-finish.log")):
+        log = output / filename
+        if log.is_file():
+            stopped = re.search(r"memory guard stopped the job at (\d+) KiB aggregate RSS", log.read_text())
+            if stopped:
+                route_memory_stops[str(window)] = int(stopped.group(1))
+    return {"tile": physical, "mesh": mesh, "performance": model, "global_route_estimates": estimate,
+            "detailed_route_stop_rss_kib_by_window": route_memory_stops}
 
 
 def main():
