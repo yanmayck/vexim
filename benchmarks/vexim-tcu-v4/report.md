@@ -70,6 +70,8 @@ Os números v2 usam STA e estimativa vectorless no ponto varrido de 0,93388 GHz.
 
 A síntese da malha v4 totalizou 1.234.881 células padrão, incluindo 64 clock gates, e 16 SRAMs preditivas. A área mapeada de 0,31796 mm² ficou 61,2% abaixo da v3. A redução vem das SRAMs, que passaram de 64 para 16 macros. A lógica padrão cresceu de 0,11122 para 0,14069 mm². O tile isolado antes do posicionamento tem 308.079 células padrão e quatro SRAMs em 0,07941 mm² mapeados.
 
+O primeiro CTS a 1,8 ns encontrou folga de setup de −1,944 ns em estimativa de fios. O caminho crítico ia do registrador de modo ao acumulador de um PE. A rodada física de referência usa 4,4 ns a partir do CTS, com relógios propagados e o mesmo orçamento de E/S de 10% do período. O posicionamento inicial prioriza roteabilidade e deixa o reparo de temporização para os estágios com estimativa de fios e árvores de clock.
+
 As referências de TOPS e potência comercial vêm dos valores solicitados. Os números do Hailo pressupõem que 2,5 W se aplica a ambos os modos nas condições de pico. As áreas comerciais e as fronteiras exatas de consumo são desconhecidas para essa comparação. [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
 
 O cálculo contabiliza um MAC como duas operações. O pico ideal por tile é `512 × f` em INT8, `1024 × f` em INT4/E8M0 denso e `2048 × f` equivalente denso em 2:4, com `f` em Hz. A densidade usa o die inteiro, incluindo áreas de SRAM, margens e roteamento. O script `physical/measure.py` calcula as métricas somente quando existem SPEF, relógio e potência no mesmo ponto com setup e hold fechados.

@@ -4,14 +4,22 @@ from pathlib import Path
 import shutil
 
 
+def clock_constraint(period_ps):
+    return f"""create_clock -name clk -period {period_ps} [get_ports clk]
+set_input_delay -clock clk {period_ps/10:g} [lsearch -all -inline -not -exact [all_inputs] [get_ports clk]]
+set_output_delay -clock clk {period_ps/10:g} [all_outputs]
+"""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--orfs", type=Path, required=True)
     parser.add_argument("--period-ps", type=int, default=1800)
+    parser.add_argument("--cts-period-ps", type=int, default=4400)
     args = parser.parse_args()
-    if args.period_ps <= 0:
-        parser.error("the period must be positive")
+    if args.period_ps <= 0 or args.cts_period_ps <= 0:
+        parser.error("clock periods must be positive")
 
     bench = Path(__file__).resolve().parents[1]
     platform = args.orfs.resolve() / "flow/platforms/asap7"
@@ -25,10 +33,7 @@ def main():
         icg_def = output / "icg.sv"
         icg_def.write_text(f"(* blackbox *) module {icg}(input CLK, ENA, SE, output GCLK); endmodule\n")
         sdc = output / "clock.sdc"
-        sdc.write_text(f"""create_clock -name clk -period {args.period_ps} [get_ports clk]
-set_input_delay -clock clk {args.period_ps/10:g} [lsearch -all -inline -not -exact [all_inputs] [get_ports clk]]
-set_output_delay -clock clk {args.period_ps/10:g} [all_outputs]
-""")
+        sdc.write_text(clock_constraint(args.period_ps))
         design = f"vexim_tcu_v4_{top}"
         macro_files = {
             "ADDITIONAL_LEFS": platform / "lef" / f"{ram}.lef",
@@ -52,7 +57,12 @@ set_output_delay -clock clk {args.period_ps/10:g} [all_outputs]
             **macro_files,
         }
         if top == "tile":
-            config.update(DIE_AREA="0 0 480 420", CORE_AREA="5 5 475 415", PLACE_DENSITY="0.45")
+            # Avoid retaining buffers inserted while macros and cells are
+            # still far apart. Detailed resizing and GRT repair remain enabled.
+            cts = output / "cts-clock.tcl"
+            cts.write_text(clock_constraint(args.cts_period_ps))
+            config.update(DIE_AREA="0 0 480 420", CORE_AREA="5 5 475 415", PLACE_DENSITY="0.45",
+                          GPL_TIMING_DRIVEN=0, PRE_CTS_TCL=cts)
         else:
             # Map the NoC independently and link the actual mapped tile four times.
             config["SYNTH_BLACKBOXES"] = f"{icg} vexim_tcu_v4_tile"
