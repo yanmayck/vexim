@@ -2,7 +2,9 @@
 # This script runs inside the container. Host docker top can be unavailable
 # in runtimes without a Docker cgroup driver.
 set -euo pipefail
-ulimit -v 9437184
+# tcmalloc reserves 1 GiB aligned virtual ranges even when most pages are
+# untouched. Limit address space separately from resident RAM below.
+ulimit -v 16777216
 export PATH="/OpenROAD-flow-scripts/tools/install/OpenROAD/bin:/OpenROAD-flow-scripts/tools/install/yosys/bin:$PATH"
 
 orfs=$1
@@ -27,7 +29,7 @@ while kill -0 "$job" 2>/dev/null; do
         wait "$job" || true
         exit 125
     fi
-    sleep 1
+    sleep 0.25
 done
 echo "TCU4 sampled aggregate RSS peak: ${peak} KiB"
 wait "$job"
