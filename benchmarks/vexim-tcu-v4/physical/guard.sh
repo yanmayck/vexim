@@ -8,7 +8,7 @@ orfs=$1
 config=$2
 shift 2
 rss_limit=9961472
-virtual_limit=16777216
+virtual_limit=${TCU4_PNR_VIRTUAL_KIB:-16777216}
 for arg in "$@"; do
     if [[ $arg == drc ]]; then
         rss_limit=${TCU4_KLAYOUT_RSS_KIB:-$rss_limit}

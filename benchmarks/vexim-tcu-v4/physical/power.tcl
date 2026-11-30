@@ -1,8 +1,13 @@
-# Power at the implementation clock using extracted SPEF. Explicitly set
-# the vectorless activity so estimates can be reproduced and varied.
+# Power at the implementation clock with explicit vectorless activity.
 source $::env(SCRIPTS_DIR)/load.tcl
-load_design 6_final.odb
-read_spef [file join $::env(RESULTS_DIR) 6_final.spef]
+set from_grt [expr {[info exists ::env(TCU4_POWER_FROM_GRT)] && $::env(TCU4_POWER_FROM_GRT) == 1}]
+if {$from_grt} {
+    load_design 5_1_grt.odb
+    estimate_parasitics -global_routing
+} else {
+    load_design 6_final.odb
+    read_spef [file join $::env(RESULTS_DIR) 6_final.spef]
+}
 set_propagated_clock [all_clocks]
 set period [get_property [get_clocks clk] period]
 puts "TCU_OPERATING_POINT period_ps=[expr {[sta::time_ui_sta $period] * 1e12}]"
@@ -12,6 +17,10 @@ foreach activity {0.05 0.10 0.20} {
     set_power_activity -input -activity $activity -duty 0.5
     puts "TCU_ACTIVITY activity=$activity duty=0.5"
     report_power -digits 8
+}
+
+if {$from_grt} {
+    return
 }
 
 # Recheck the extracted layout at 800 MHz without using that clock for power.

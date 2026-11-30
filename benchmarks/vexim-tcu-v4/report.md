@@ -34,7 +34,9 @@ O ganho vem do reuso oito vezes maior na fronteira LPDDR5. O DMA local continua 
 
 ## Medição física e Roofline da v4.2
 
-O tile passou pela rota global em ASAP7 com 374.995 células padrão, 16 macros de SRAM e die de **0,1827 mm²**, 23,4% maior que o da v4.1. A análise com parasitas estimados deu **758,60 MHz** de Fmax e 199,02 mW a 740,74 MHz, com a atividade padrão do ORFS. A 1,35 ns, as folgas foram +31,78 ps de setup e +19,89 ps de hold, com zero violações de setup, hold e transição. A rota global terminou com zero excesso de capacidade e pico agregado de 5,82 GiB. O TritonRoute e a extração SPEF estão em andamento. Os números de potência e a tabela abaixo ainda usam os parasitas da rota global. [Evidência física e projeção](evidence/v42-physical.json)
+O tile passou pela rota global em ASAP7 com 374.995 células padrão, 16 macros de SRAM e die de **0,1827 mm²**, 23,4% maior que o da v4.1. A análise com parasitas estimados deu **758,60 MHz** de Fmax. A 1,35 ns, as folgas foram +31,78 ps de setup e +19,89 ps de hold, com zero violações de setup, hold e transição. A rota global terminou com zero excesso de capacidade e pico agregado de 5,82 GiB. O TritonRoute e a extração SPEF estão em andamento. [Evidência física e projeção](evidence/v42-physical.json)
+
+Com os parasitas da rota global e clock de 740,74 MHz, o OpenSTA estima 172,22, **195,88** e 243,56 mW para atividades de 0,05, 0,10 e 0,20 por ciclo, todas com duty de 0,5. A tabela de placa usa 0,10. A mesma frequência e os ciclos do Verilator dão, por tile, 0,648 TOPS sustentados e 3,31 TOPS/W no GEMM denso, ou 1,134 TOPS equivalentes e 5,79 TOPS/W em 2:4. A potência segue uma estimativa sem vetores da carga.
 
 O modelo de placa dimensiona dois conjuntos de 36 macros `fakeram7_256x256`, um para leitura e outro para a reposição do próximo painel. As 72 macros fornecem 576 KiB e somam **0,2011 mm²** pelos contornos LEF. O OpenSTA estima **2,128 mW por macro** com a biblioteca de SRAM TT, carga de saída de 1 fF, atividade de 0,10 por ciclo e clock de 740,74 MHz. As macros somam 153,22 mW nesse ponto. A projeção reserva mais 10 mW estáticos e 50 mW dinâmicos para o controlador L2. A área do controlador e da distribuição de dados ainda depende de implementação física.
 
@@ -46,16 +48,16 @@ O modelo escala o clock do tile e do L2 à mesma taxa, mantém o leakage e usa a
 |---|---|---:|---:|---:|---:|---:|---:|
 | v4.1, 32 tiles | INT4/E8M0 2:4 | 7,39% | 12 MiB | 191,67 | 2,45 | 0,929 | 0,379 |
 | v4.1, 64 tiles | INT4/E8M0 2:4 | 7,39% | 12 MiB | 94,57 | 2,45 | 0,916 | 0,374 |
-| v4.2, 32 tiles | INT4/E8M0 denso | 85,43% | 8,5 MiB | 44,57 | 2,45 | 1,248 | 0,509 |
-| v4.2, 64 tiles | INT4/E8M0 denso | 85,43% | 8,5 MiB | 23,08 | 2,45 | 1,134 | 0,463 |
-| v4.2, 32 tiles | INT4/E8M0 2:4 | 74,78% | 8 MiB | 30,95 | 2,45 | **1,517** | **0,619** |
-| v4.2, 64 tiles | INT4/E8M0 2:4 | 74,78% | 8 MiB | 22,22 | 2,45 | 1,229 | 0,502 |
+| v4.2, 32 tiles | INT4/E8M0 denso | 85,43% | 8,5 MiB | 44,79 | 2,45 | 1,254 | 0,512 |
+| v4.2, 64 tiles | INT4/E8M0 denso | 85,43% | 8,5 MiB | 23,20 | 2,45 | 1,140 | 0,465 |
+| v4.2, 32 tiles | INT4/E8M0 2:4 | 74,78% | 8 MiB | 31,05 | 2,45 | **1,522** | **0,621** |
+| v4.2, 64 tiles | INT4/E8M0 2:4 | 74,78% | 8 MiB | 22,34 | 2,45 | 1,235 | 0,504 |
 | Hailo-10H, referência nominal | INT4 | — | — | — | 2,50 | 40 | 16 |
 | Axelera Metis, referência nominal | INT8 | — | — | — | 14,27 implícitos | 214 | 15 |
 
 As linhas v4.1 reproduzem a projeção anterior com 12 MiB de tráfego após reuso idealizado e sem custo de um L2 físico. As linhas v4.2 incluem o L2 estimado acima. Os tiles e os contornos das SRAMs L2 somam 6,0475 mm² no conjunto de 32 tiles e 11,8939 mm² no conjunto de 64 tiles, antes da área do controlador L2, NoC, PHY e pads. A utilização da tabela vem da malha 2×2 no Verilator. As placas maiores, seus clocks e sua vazão são projeções. TOPS em 2:4 conta operações densas equivalentes. Os números comerciais são picos nominais de referência. [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
 
-O pico esparso a 740,74 MHz seria de 48,55 TOPS em 32 tiles e 97,09 TOPS em 64 tiles. Escalar os ciclos do RTL reduz esses números a 36,30 e 72,61 TOPS. O L2 compartilhado limita os 64 tiles a 40,96 TOPS nesse clock. A LPDDR5 tem teto de 8,192 TOPS para a intensidade medida de 256 operações por byte. No ponto de 2,45 W, 32 tiles entregam 1,517 TOPS com 5,92 GB/s de LPDDR5. As cargas nos trilhos são 0,850 W de base, 0,331 W nos tiles, 0,027 W no L2 e 0,948 W em transferências. O total de 2,156 W passa a 2,45 W na entrada com a eficiência de regulação de 88%. A potência limita o clock nas quatro configurações v4.2. Com 64 tiles, o leakage cresce e a banda compartilhada do L2 reduz o ganho de duplicar a computação. Os 32 tiles esparsos melhoram a projeção anterior em **63%** e continuam abaixo das referências comerciais. [Parcelas por configuração e limites do modelo](evidence/v42-physical.json)
+O pico esparso a 740,74 MHz seria de 48,55 TOPS em 32 tiles e 97,09 TOPS em 64 tiles. Escalar os ciclos do RTL reduz esses números a 36,30 e 72,61 TOPS. O L2 compartilhado limita os 64 tiles a 40,96 TOPS nesse clock. A LPDDR5 tem teto de 8,192 TOPS para a intensidade medida de 256 operações por byte. No ponto de 2,45 W, o modelo projeta 1,522 TOPS para 32 tiles com 5,95 GB/s de LPDDR5. As cargas nos trilhos são 0,850 W de base, 0,327 W nos tiles, 0,027 W no L2 e 0,951 W em transferências. O total de 2,156 W passa a 2,45 W na entrada com a eficiência de regulação de 88%. A potência limita o clock nas quatro configurações v4.2. Com 64 tiles, o leakage cresce e a banda compartilhada do L2 reduz o ganho de duplicar a computação. Os 32 tiles esparsos melhoram a projeção anterior em **64%** e continuam abaixo das referências comerciais. [Parcelas por configuração e limites do modelo](evidence/v42-physical.json)
 
 ### Reprodução do perfil
 
@@ -81,16 +83,21 @@ tile=$(realpath "$out/asap7/tile")
 printf '%s\n' 'set_global_routing_layer_adjustment M2-M7 0.10' > "$tile/grt-capacity.tcl"
 "$bench/physical/run.sh" "$orfs" "$tile/config.mk" grt \
   PRE_GLOBAL_ROUTE_TCL="$tile/grt-capacity.tcl" |& tee "$out/tile-grt.log"
+cp "$bench/physical/power.tcl" "$tile/"
+"$bench/physical/run.sh" "$orfs" "$tile/config.mk" run \
+  RUN_SCRIPT="$tile/power.tcl" RUN_LOG_NAME_STEM=power-grt TCU4_POWER_FROM_GRT=1
 cp "$bench/physical/l2-"{power.tcl,probe.v} "$tile/"
 "$bench/physical/run.sh" "$orfs" "$tile/config.mk" run \
   RUN_SCRIPT="$tile/l2-power.tcl" RUN_LOG_NAME_STEM=l2-power |& tee "$out/l2-power.log"
 python3 "$bench/physical/tune-drt-batch.py" "$out/openroad-stock" "$out/openroad-batch16" --batch-size 16
-ORFS_OPENROAD_BIN="$out/openroad-batch16" TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4 \
+TCU4_PNR_VIRTUAL_KIB=33554432 ORFS_OPENROAD_BIN="$out/openroad-batch16" TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4 \
   "$bench/physical/route.sh" "$orfs" "$tile/config.mk" |& tee "$out/tile-finish.log"
 "$bench/physical/audit.sh" "$orfs" "$tile/config.mk" base power
 python3 "$bench/physical/project-v42.py" "$out" --orfs "$orfs" \
   --baseline "$bench/evidence/v42-benchmark.json"
 ```
+
+O limite de RSS agregado na rota detalhada é de 9,5 GiB. A primeira tentativa abortou dentro do alocador ao esgotar o espaço virtual de 16 GiB, com pico residente de 6,36 GiB. A reprodução acima usa 32 GiB de espaço de endereçamento virtual e preserva o teto de RSS.
 
 ---
 

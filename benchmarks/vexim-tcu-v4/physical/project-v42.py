@@ -46,6 +46,14 @@ def physical(build, variant):
     power_by_activity = {}
     sweep = None
     if final and power_log.is_file() and (results / "6_final.spef").is_file():
+        metrics, prefix, origin = final, "finish", "extracted SPEF and OpenSTA activity 0.10"
+    else:
+        metrics = read_json(logs / "5_1_grt.json")
+        if not metrics:
+            raise ValueError("Run global routing or the extracted tile audit before projecting its power")
+        power_log = logs / "power-grt.log"
+        prefix, origin = "globalroute", "estimated global-route parasitics and ORFS default power"
+    if power_log.is_file():
         power_text = power_log.read_text()
         for activity, activity_text in re.findall(
             r"TCU_ACTIVITY activity=([.\d]+)(.*?)(?=TCU_ACTIVITY|\Z)", power_text, re.S
@@ -53,17 +61,14 @@ def physical(build, variant):
             power_by_activity[activity] = power_total(activity_text)
         power = power_by_activity["0.10"]
         period = float(re.search(r"TCU_OPERATING_POINT period_ps=([.\d]+)", power_text).group(1))
+        if prefix == "globalroute":
+            origin = "estimated global-route parasitics and OpenSTA activity 0.10"
         confirmed = re.search(r"^TCU_800 setup=([\-+.eE\d]+) hold=([\-+.eE\d]+) slew=(\d+)", power_text, re.M)
         if confirmed:
             setup, hold, slew = confirmed.groups()
             sweep = {"setup_slack_ps": float(setup), "hold_slack_ps": float(hold),
                      "max_transition_violations": int(slew)}
-        metrics, prefix, origin = final, "finish", "extracted SPEF and OpenSTA activity 0.10"
     else:
-        metrics = read_json(logs / "5_1_grt.json")
-        if not metrics:
-            raise ValueError("Run global routing or the extracted tile audit before projecting its power")
-        prefix, origin = "globalroute", "estimated global-route parasitics and ORFS default power"
         power = {
             "internal_w": metrics["globalroute__power__internal__total"],
             "switching_w": metrics["globalroute__power__switching__total"],
