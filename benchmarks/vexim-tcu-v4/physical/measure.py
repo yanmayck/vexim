@@ -170,6 +170,7 @@ def collect(output, variant):
     finish = output / "tile-finish.log"
     memory_peaks = re.findall(r"sampled aggregate RSS peak: (\d+) KiB", finish.read_text()) if finish.is_file() else []
     physical["finish_sampled_rss_peak_kib"] = max(map(int, memory_peaks), default=None)
+    physical["detail_router"] = read_json(output / "drt-tool.json")
     return {"tile": physical, "mesh": mesh, "performance": model, "global_route_estimates": estimate,
             "detailed_route_stop_rss_kib_by_window": route_memory_stops}
 

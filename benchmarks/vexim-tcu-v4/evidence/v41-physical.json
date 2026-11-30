@@ -130,7 +130,15 @@
       "6_final.def": null,
       "6_final.spef": null
     },
-    "finish_sampled_rss_peak_kib": null
+    "finish_sampled_rss_peak_kib": null,
+    "detail_router": {
+      "source_image": "openroad/orfs@sha256:581c019dc97bfd0a5fe3f71cfbf3f6781c9922c48e0c2e6c341a1c178ec1ef43",
+      "original_executable_sha256": "a60f129e24d6537373ce22ce909161acdc7d64243f219bb03467ed6a5493ef6f",
+      "detail_route_executable_sha256": "124fefd8508f911442e87976f7c5a97d0b304e6b125194b558f979b86b948a05",
+      "batch_size": 32,
+      "threads": 4,
+      "strategy": "OpenROAD default, using the saved pin-access checkpoint"
+    }
   },
   "mesh": {},
   "performance": {},
@@ -352,6 +360,7 @@
     }
   },
   "detailed_route_stop_rss_kib_by_window": {
+    "2": 9988684,
     "3": 9972488
   }
 }

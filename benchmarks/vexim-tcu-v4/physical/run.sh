@@ -13,6 +13,9 @@ mounts=(-v "$orfs:$orfs:ro" -v "$work:$work" -v "$runner:/tcu4-runner:ro")
 if [[ -n ${ORFS_TOOLS:-} ]]; then
     mounts+=(-v "$(realpath "$ORFS_TOOLS"):/OpenROAD-flow-scripts/tools/install:ro")
 fi
+if [[ -n ${ORFS_OPENROAD_BIN:-} ]]; then
+    mounts+=(-v "$(realpath "$ORFS_OPENROAD_BIN"):/OpenROAD-flow-scripts/tools/install/OpenROAD/bin/openroad:ro")
+fi
 exec docker run --rm --name "tcu4-$BASHPID" --user "$(id -u):$(id -g)" \
     -e HOME=/tmp -e ORFS_THREADS="${ORFS_THREADS:-2}" -e QT_QPA_PLATFORM=offscreen \
     "${mounts[@]}" -w "$work" --entrypoint bash "${ORFS_IMAGE:-openroad/orfs:latest}" \

@@ -35,6 +35,8 @@ A síntese do tile caiu de 308.079 para 131.857 células padrão, uma redução 
 
 O roteamento global de referência fechou com folgas estimadas de +172,98 ps para setup e +18,76 ps para hold, zero violações estimadas de transição e Fmax estimado de 849,61 MHz. O pico agregado amostrado nessa etapa foi 3,01 GiB. O checkpoint ainda usa parasitas de rota global.
 
+Os lotes com 1.024 janelas esgotaram o limite preventivo de RAM na rota detalhada mesmo com janelas de três ou duas células. A rodada seguinte usou a estratégia de roteamento padrão com lotes de 32. O utilitário `tune-drt-batch.py` verifica a assinatura do executável original e aplica a alteração de `RouterConfiguration::BATCHSIZE` em uma cópia. As regras e os verificadores permanecem ativos.
+
 <!-- RESULTADOS_FISICOS -->
 
 ## Projeções de placa de 32 e 64 tiles
@@ -68,7 +70,12 @@ export ORFS_THREADS=4
 python3 "$bench/physical/prepare.py" "$build/asap7" --orfs "$orfs"
 tile=$(realpath "$build/asap7/tile")
 "$bench/physical/run.sh" "$orfs" "$tile/config.mk" grt
-"$bench/physical/route.sh" "$orfs" "$tile/config.mk"
+cid=$(docker create --entrypoint /bin/true "$ORFS_IMAGE")
+docker cp "$cid:/OpenROAD-flow-scripts/tools/install/OpenROAD/bin/openroad" "$build/openroad-stock"
+docker rm "$cid"
+python3 "$bench/physical/tune-drt-batch.py" "$build/openroad-stock" "$build/openroad-batch32"
+ORFS_OPENROAD_BIN="$build/openroad-batch32" TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4 \
+  "$bench/physical/route.sh" "$orfs" "$tile/config.mk"
 "$bench/physical/audit.sh" "$orfs" "$tile/config.mk"
 python3 "$bench/physical/measure.py" "$build" --require-clean
 ```
