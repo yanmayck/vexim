@@ -55,7 +55,11 @@ O denominador de área é o die roteado de **0,1480 mm²**. O pico usa 512 produ
 
 O primeiro `repair_design` com o SPEF de referência inseriu 38 buffers. `repair_timing` confirmou setup e hold antes da nova rota. O segundo TritonRoute zerou as marcações de rota em 34min e teve pico de processo de 6,72 GiB. Com o novo SPEF, o OpenSTA confirmou setup de +130,30 ps e hold de +25,77 ps, mas as violações de transição subiram de 13 para 28. A estimativa a 0,10 transição por ciclo foi 51,07 mW. A primeira rota permaneceu como referência do modelo de placa. [Medições do reparo automático](evidence/v41-eco-physical.json)
 
+O primeiro reparo dirigido dividiu as quatro redes que concentravam as 13 violações. A comparação estrutural das netlists reproduziu as conexões das 137.334 instâncias originais após colapsar os quatro buffers não inversores adicionados. O TritonRoute zerou as marcações em 22min23s com pico agregado de **4,27 GiB**. O novo SPEF deu Fmax estimado de **820,07 MHz** e, a 800 MHz, setup de **+40,59 ps** e hold de **+15,80 ps**. Restou uma transição de 320,03 ps no pino `_197034_/A2`, em uma rede com dez cargas. A estimativa de potência a 0,10 transição por ciclo foi 51,07 mW. [Medições do reparo dirigido](evidence/v41-targeted-physical.json)
+
 O DRC do KLayout sobre o primeiro GDS confirmou 627 marcações em `GATE.S.1` e duas em `GATE.ACTIVE.S.4` antes de atingir o limite separado de 21 GiB. O limite inicial de 9,5 GiB já havia interrompido a primeira tentativa. O primeiro grupo foi reproduzido no canal entre as macros, onde as pontas de gates de células adjacentes diferem por 0,5 nm. Um teste local encurtou as pontas dentro de `GCUT` e preservou as formas `GATE − GCUT`, com queda de 627 para zero nessa regra e nessa região. Um teste separado de `GATE.ACTIVE.S.4` reproduziu uma marcação dentro da célula isolada `AO211x2_ASAP7_75t_R`. O GDS da primeira rota usa a biblioteca original. A checagem completa ficou em aberto e o auditor estrito acusa falha.
+
+No GDS do primeiro reparo dirigido, a checagem isolada `GATE.ACTIVE.S.4` voltou a encontrar o espaçamento de 5 nm na célula `AO211x2_ASAP7_75t_R`, ante o mínimo de 9 nm. [Registro da checagem isolada no KLayout](evidence/v41-targeted-gate-active.lyrdb)
 
 O GDSII de referência está disponível compactado. A descompactação gera `6_final.gds`, cujo SHA-256 está no JSON de medições da primeira rota. [Arquivo GDSII](artifacts/asap7/6_final.gds.zst) · [Licença da biblioteca ASAP7](artifacts/asap7/LICENSE-ASAP7-SC.txt)
 
@@ -112,10 +116,22 @@ python3 "$bench/physical/tune-drt-batch.py" "$build/openroad-stock" "$build/open
 export ORFS_OPENROAD_BIN="$build/openroad-batch32" TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4
 "$bench/physical/route.sh" "$orfs" "$tile/config.mk"
 export TCU4_KLAYOUT_RSS_KIB=22020096 TCU4_KLAYOUT_VIRTUAL_KIB=29360128
-"$bench/physical/audit.sh" "$orfs" "$tile/config.mk"
+"$bench/physical/audit.sh" "$orfs" "$tile/config.mk" base power
 "$bench/physical/eco.sh" "$orfs" "$tile/config.mk"
-"$bench/physical/audit.sh" "$orfs" "$tile/config.mk" eco
-python3 "$bench/physical/measure.py" "$build" --variant eco --require-clean
+"$bench/physical/audit.sh" "$orfs" "$tile/config.mk" eco power
+"$bench/physical/eco.sh" "$orfs" "$tile/config.mk" base targeted directed
+"$bench/physical/audit.sh" "$orfs" "$tile/config.mk" targeted power
+python3 "$bench/physical/measure.py" "$build" --variant targeted
+```
+
+O DRC completo aplica o deck ASAP7 original. O comando de diagnóstico exige `klayout==0.30.14` instalado no Python local e grava um relatório separado para `GATE.ACTIVE.S.4`.
+
+```bash
+"$bench/physical/audit.sh" "$orfs" "$tile/config.mk" base drc
+results="$tile/orfs/results/asap7/vexim_tcu_v4_tile"
+python3 "$orfs/flow/util/klayout_drc.py" \
+  --deck="$bench/physical/probe-gate-active.py" \
+  --in-gds="$results/targeted/6_final.gds" --report-file="$build/gate-active.lyrdb"
 ```
 
 O benchmark deixa os arquivos `VXM4`, saídas RTL e contadores por operação. A ferramenta `vexim-nn` usa `mx4`, `mx4-2:4`, `int8-lo` e `int8-hi` para empacotar o modo de execução. A medição física registra o SHA-256 do GDS, DEF e SPEF e distingue DRC do roteador e DRC independente. O roteamento mantém o limite de RSS agregado de 9,5 GiB, amostrado a cada 250 ms, e um limite de espaço de endereço virtual de 16 GiB. O DRC independente do KLayout usa o deck original ASAP7 com dois workers. Seus limites de memória são configuráveis em separado. [Configuração ASAP7 no ORFS](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/tree/8ba54e723175036fbe1a3541c7a1141cfc4f83b9/flow/platforms/asap7)
