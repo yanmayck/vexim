@@ -33,17 +33,21 @@ A meta do fluxo é 1,35 ns, ou 740,74 MHz. A v4 anterior testou 4,4 ns após um 
 
 A síntese do tile caiu de 308.079 para 131.857 células padrão, uma redução de 57,2%. A área de lógica mapeada caiu de 0,03509 para 0,01562 mm². Com as quatro macros de SRAM, o total caiu de 0,07941 para 0,05994 mm². A estimativa de área de die do floorplan é 0,1480 mm².
 
+O roteamento global de referência fechou com folgas estimadas de +172,98 ps para setup e +18,76 ps para hold, zero violações estimadas de transição e Fmax estimado de 849,61 MHz. O pico agregado amostrado nessa etapa foi 3,01 GiB. O checkpoint ainda usa parasitas de rota global.
+
 <!-- RESULTADOS_FISICOS -->
 
 ## Projeções de placa de 32 e 64 tiles
 
 O modelo escala grupos independentes de 2 × 2, cada um com o multicast medido em Verilator. Cada configuração compartilha um PHY de 250 mW, LPDDR5 de 200 mW de consumo de base e uma interface de até 32 GB/s. O modelo acrescenta 150 mW para NoC/DMA, 250 mW para o host, 20 pJ por bit transferido e reguladores com 88% de eficiência. O orçamento de entrada é 2,45 W com 50 mW de folga até 2,5 W. O modelo mantém a potência dos tiles ativos mesmo sob limitação de banda. A área projetada soma as áreas dos tiles e a área adicional de NoC, PHY e pads segue sem medição.
 
+O segundo cenário reduz o clock a tensão constante e escala a potência dinâmica e a vazão proporcionalmente. A projeção mantém o leakage dos 32 ou 64 tiles e todo o consumo fixo de placa. Esse cenário supõe que o sistema pode selecionar o clock e que o padrão de atividade por ciclo permanece igual. A simulação de ciclos cobre o tráfego e a execução no array, enquanto o host e a LPDDR5 entram como premissas de energia e banda.
+
 O throughput usa o menor limite entre os ciclos simulados, a banda compartilhada e a banda que cabe no orçamento de potência. Dados do GEMM esparso dão 42,67 operações equivalentes densas por byte de entrada e saída. Os 32 GB/s sozinhos limitam essa carga a 1,37 TOPS equivalentes. Mesmo atribuindo 0 W aos tiles, o orçamento desta placa permitiria 8,16 GB/s ou 0,348 TOPS equivalentes. A projeção INT8 imputa os ciclos e as transferências das duas passagens. A precisão do modo 2:4 e os picos comerciais usam convenções diferentes.
 
 <!-- RESULTADOS_PLACA -->
 
-Os fabricantes informam as referências de 40 TOPS INT4 a 2,5 W para o Hailo-10H e 214 TOPS INT8 a 15 TOPS/W para o Metis. As áreas dos dies e as condições equivalentes de desempenho sustentado permanecem sem confirmação nessa comparação. A métrica da v4.1 é uma projeção da carga GEMM usada acima, com E/S externa e perdas do regulador. [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
+As referências comerciais usadas no pedido são de 40 TOPS INT4 a 2,5 W para o Hailo-10H e 214 TOPS INT8 a 15 TOPS/W para o Metis. As áreas dos dies e as condições equivalentes de desempenho sustentado permanecem sem confirmação nessa comparação. A métrica da v4.1 é uma projeção da carga GEMM usada acima, com E/S externa e perdas do regulador. [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
 
 ## Reprodução
 
@@ -64,7 +68,7 @@ export ORFS_THREADS=4
 python3 "$bench/physical/prepare.py" "$build/asap7" --orfs "$orfs"
 tile=$(realpath "$build/asap7/tile")
 "$bench/physical/run.sh" "$orfs" "$tile/config.mk" grt
-TCU4_ROUTE_WINDOW=3 "$bench/physical/route.sh" "$orfs" "$tile/config.mk"
+"$bench/physical/route.sh" "$orfs" "$tile/config.mk"
 "$bench/physical/audit.sh" "$orfs" "$tile/config.mk"
 python3 "$bench/physical/measure.py" "$build" --require-clean
 ```

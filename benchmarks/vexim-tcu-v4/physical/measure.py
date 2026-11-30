@@ -17,7 +17,7 @@ def digest(file):
         return hashlib.file_digest(data, "sha256").hexdigest()
 
 
-def budget(work, clock_hz, core_power, tile_count, tile_area_um2):
+def budget(work, clock_hz, core_power, leakage, tile_count, tile_area_um2):
     # Board-rail power. Host allowance includes orchestration and host ops.
     # DRAM background is separate from its transfer energy. The transfer
     # energy includes both LPDDR5 data interfaces and DRAM dynamic energy.
@@ -47,6 +47,15 @@ def budget(work, clock_hz, core_power, tile_count, tile_area_um2):
     bw = min(unconstrained_bw, max_bw)
     board_power = (fixed + bw * 8 * energy_per_bit) / regulator_efficiency
     tops = intensity * bw / 1e12
+    # At fixed voltage, lower clock and switching together while retaining
+    # every tile's modeled leakage and the shared endpoint power.
+    at_zero_clock = fixed - tile_count * (core_power - leakage)
+    full_rate_bytes = payload / compute_seconds
+    variable_at_full_clock = tile_count * (core_power - leakage) + full_rate_bytes * 8 * energy_per_bit
+    clock_fraction = min(1, interface_bytes_per_sec / full_rate_bytes,
+                         max(0, (power_target * regulator_efficiency - at_zero_clock) / variable_at_full_clock))
+    scaled_power = (at_zero_clock + variable_at_full_clock * clock_fraction) / regulator_efficiency
+    scaled_tops = clock_fraction * operations / compute_seconds / 1e12
     return {
         "tiles": tile_count, "tile_die_sum_mm2": tile_count * tile_area_um2 * 1e-6,
         "fixed_rail_w": rails_fixed, "regulator_efficiency": regulator_efficiency,
@@ -57,10 +66,18 @@ def budget(work, clock_hz, core_power, tile_count, tile_area_um2):
         "unthrottled_board_w": (fixed + unconstrained_bw * 8 * energy_per_bit) / regulator_efficiency,
         "budgeted_gb_per_second": bw / 1e9, "budgeted_board_w": board_power,
         "budgeted_dense_equivalent_tops": tops, "budgeted_dense_equivalent_tops_per_w": tops / board_power,
+        "fixed_voltage_clock_scaling": {
+            "feasible_at_budget": at_zero_clock < power_target * regulator_efficiency,
+            "clock_mhz": clock_fraction * clock_hz / 1e6,
+            "gb_per_second": clock_fraction * full_rate_bytes / 1e9,
+            "board_w": scaled_power,
+            "dense_equivalent_tops": scaled_tops,
+            "dense_equivalent_tops_per_w": scaled_tops / scaled_power,
+        },
     }
 
 
-def performance(workloads, period_ps, tile_w, die_um2):
+def performance(workloads, period_ps, tile_w, leakage, die_um2):
     clock = 1e12 / period_ps
     work_by_mode = {"split-int8": "gemm64_int8", "mx4": "gemm64_dense", "mx4-2:4": "gemm64_sparse"}
     data = {}
@@ -74,7 +91,7 @@ def performance(workloads, period_ps, tile_w, die_um2):
         workload = work_by_mode[mode]
         if workload in workloads:
             data[mode]["board_model"] = {
-                str(n): budget(workloads[workload], clock, tile_w, n, die_um2) for n in (32, 64)
+                str(n): budget(workloads[workload], clock, tile_w, leakage, n, die_um2) for n in (32, 64)
             }
     return data
 
@@ -127,7 +144,8 @@ def collect(output, variant):
     model = {}
     if (physical["period_ps"] and "0.1" in power and physical["die_um2"] and
             files["6_final.spef"] and physical["setup_violations"] == physical["hold_violations"] == 0):
-        model = performance(workloads, physical["period_ps"], power["0.1"]["total_w"], physical["die_um2"])
+        model = performance(workloads, physical["period_ps"], power["0.1"]["total_w"],
+                            power["0.1"]["leakage_w"], physical["die_um2"])
 
     # Keep estimates from global wires distinct from any results after RCX.
     grt_sdc = results / "5_1_grt.sdc"
@@ -141,15 +159,17 @@ def collect(output, variant):
         estimate = {"period_ps": grt_period, "tile_power_w": grt_power,
                     "power_annotation_nonconvergence_warnings": global_timing.get(
                         "globalroute__flow__warnings__count:STA-2402", 0),
-                    "performance": performance(workloads, grt_period, grt_power, grt_area)}
+                    "performance": performance(workloads, grt_period, grt_power, global_timing.get(
+                        "globalroute__power__leakage__total", grt_power), grt_area)}
     route_memory_stops = {}
-    for window, filename in ((4, "route-window4-memory-limit.log"),
-                             (2, "route-window2-memory-limit.log"), (1, "tile-finish.log")):
-        log = output / filename
-        if log.is_file():
-            stopped = re.search(r"memory guard stopped the job at (\d+) KiB aggregate RSS", log.read_text())
-            if stopped:
-                route_memory_stops[str(window)] = int(stopped.group(1))
+    for log in sorted(output.glob("route-window*-memory-limit.log")):
+        window = re.fullmatch(r"route-window(\d+)-memory-limit\.log", log.name)
+        stopped = re.search(r"memory guard stopped the job at (\d+) KiB aggregate RSS", log.read_text())
+        if window and stopped:
+            route_memory_stops[window.group(1)] = int(stopped.group(1))
+    finish = output / "tile-finish.log"
+    memory_peaks = re.findall(r"sampled aggregate RSS peak: (\d+) KiB", finish.read_text()) if finish.is_file() else []
+    physical["finish_sampled_rss_peak_kib"] = max(map(int, memory_peaks), default=None)
     return {"tile": physical, "mesh": mesh, "performance": model, "global_route_estimates": estimate,
             "detailed_route_stop_rss_kib_by_window": route_memory_stops}
 

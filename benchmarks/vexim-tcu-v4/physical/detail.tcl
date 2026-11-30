@@ -12,14 +12,10 @@ if {![string is integer -strict $window] || $window < 1 || $window > 4} {
     error "TCU4_ROUTE_WINDOW must be 1, 2, 3 or 4."
 }
 set observed {}
-for {set offset 0} {$offset > -$window && $offset > -3} {incr offset -1} {
-    set marker_cost [expr {$offset == 0 ? 0 : 8}]
-    drt::step_dr $window $offset 3 8 $marker_cost 8 0.95 1 true
-    set count [detailed_route_num_drvs]
-    lappend observed $count
-    puts "TCU4 detailed routing markers: $count"
-    if {$count == 0} {break}
-}
+drt::step_dr $window 0 3 8 0 8 0.95 1 true
+set count [detailed_route_num_drvs]
+lappend observed $count
+puts "TCU4 detailed routing markers: $count"
 
 # Shift the worker grid between rounds so violations near boundaries can
 # be repaired. Larger windows are used only for the final local repairs.

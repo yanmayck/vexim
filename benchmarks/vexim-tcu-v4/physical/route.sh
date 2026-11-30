@@ -22,8 +22,9 @@ if [[ ! -s "$access.odb" || ! -s "$access.sdc" ||
         FLOW_VARIANT="$variant" FLOW_INPUT_VARIANT="$input" \
         RUN_SCRIPT="$work/pin_access.tcl" RUN_LOG_NAME_STEM=5_1_pin_access
 fi
-ORFS_THREADS=1 "$bin/run.sh" "$orfs" "$config" run FLOW_VARIANT="$variant" FLOW_INPUT_VARIANT="$input" \
-    RUN_SCRIPT="$work/detail.tcl" RUN_LOG_NAME_STEM=5_2_route TCU4_ROUTE_WINDOW="${TCU4_ROUTE_WINDOW:-1}"
+ORFS_THREADS="${TCU4_DRT_THREADS:-2}" "$bin/run.sh" "$orfs" "$config" run \
+    FLOW_VARIANT="$variant" FLOW_INPUT_VARIANT="$input" RUN_SCRIPT="$work/detail.tcl" \
+    RUN_LOG_NAME_STEM=5_2_route TCU4_ROUTE_WINDOW="${TCU4_ROUTE_WINDOW:-2}"
 # The checkpoint was produced by the same router with smaller work windows.
 args=(-o "$r/5_2_route.odb" -o "$r/5_2_route.sdc")
 if [[ $variant != "$input" ]]; then
