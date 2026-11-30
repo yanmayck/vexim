@@ -1,0 +1,157 @@
+"""Project a v4.2 board from RTL, tile STA and an isolated SRAM power probe."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+
+from measure import budget, digest, read_json
+
+REGULATOR = 0.88
+BOARD_W = 2.45
+SYSTEM_STATIC_W = 0.85
+LPDDR_W_PER_GB_S = 0.16
+LPDDR_GB_S = 32
+L2_BANK_BYTES = 256 * 32
+L2_CONTROLLER_STATIC_W = 0.010
+L2_CONTROLLER_DYNAMIC_AT_REFERENCE_W = 0.050
+L2_PORT_EFFICIENCY = 0.75
+
+
+def power_total(text):
+    match = re.search(r"^Total\s+([eE.+\-\d]+)\s+([eE.+\-\d]+)\s+([eE.+\-\d]+)\s+([eE.+\-\d]+)", text, re.M)
+    if not match:
+        raise ValueError("OpenSTA power table is missing")
+    return dict(zip(("internal_w", "switching_w", "leakage_w", "total_w"), map(float, match.groups())))
+
+
+def physical(build, variant):
+    scope = Path("asap7/vexim_tcu_v42_tile") / variant
+    orfs = build / "asap7/tile/orfs"
+    logs, results = orfs / "logs" / scope, orfs / "results" / scope
+    final = read_json(logs / "6_report.json")
+    power_log = logs / "power.log"
+    if final and power_log.is_file() and (results / "6_final.spef").is_file():
+        power_text = power_log.read_text()
+        activity_text = power_text.split("TCU_ACTIVITY activity=0.10", 1)[1]
+        power = power_total(activity_text)
+        period = float(re.search(r"TCU_OPERATING_POINT period_ps=([.\d]+)", power_text).group(1))
+        metrics, prefix, origin = final, "finish", "extracted SPEF and OpenSTA activity 0.10"
+    else:
+        metrics = read_json(logs / "5_1_grt.json")
+        if not metrics:
+            raise ValueError("Run global routing or the extracted tile audit before projecting its power")
+        prefix, origin = "globalroute", "estimated global-route parasitics and ORFS default power"
+        power = {name: metrics[f"globalroute__power__{name.removesuffix('_w')}"]
+                 for name in ("total_w", "leakage_w")}
+        sdc = (results / "5_1_grt.sdc").read_text()
+        period = float(re.search(r"^create_clock -name clk -period ([.\d]+)", sdc, re.M).group(1))
+    return {
+        "variant": variant,
+        "source": origin,
+        "period_ps": period,
+        "power": power,
+        "die_um2": metrics[f"{prefix}__design__die__area"],
+        "standard_cells": metrics[f"{prefix}__design__instance__count__stdcell"],
+        "macros": metrics[f"{prefix}__design__instance__count__macros"],
+        "synthesis": read_json(logs / "1_synth.json"),
+        "setup_slack_ps": metrics[f"{prefix}__timing__setup__ws"],
+        "hold_slack_ps": metrics[f"{prefix}__timing__hold__ws"],
+        "fmax_hz": metrics[f"{prefix}__timing__fmax"],
+        "setup_violations": metrics.get(f"{prefix}__timing__drv__setup_violation_count"),
+        "hold_violations": metrics.get(f"{prefix}__timing__drv__hold_violation_count"),
+        "max_transition_violations": metrics[f"{prefix}__timing__drv__max_slew"],
+        "route_violations": read_json(logs / "5_2_route.json").get("detailedroute__route__drc_errors"),
+        "artifact_sha256": {name: digest(results / name) for name in ("6_final.gds", "6_final.def", "6_final.spef")},
+        "mapped_rtl_source_sha256": hashlib.sha256((build / "asap7/tile/tile_v42.sv").read_bytes()).hexdigest(),
+    }
+
+
+def l2_cost(build, platform, slot_bytes):
+    power = power_total((build / "l2-power.log").read_text())
+    lef = platform / "lef/fakeram7_256x256.lef"
+    sides = re.search(r"\bSIZE ([.\d]+) BY ([.\d]+)", lef.read_text()).groups()
+    bank_area_um2 = float(sides[0]) * float(sides[1])
+    per_slot = (slot_bytes + L2_BANK_BYTES - 1) // L2_BANK_BYTES
+    banks = 2 * per_slot
+    return {
+        "organization": "two slots, one bank set reads and the other accepts LPDDR refill",
+        "macro": "fakeram7_256x256",
+        "bank_reference_mhz": 1000 / 1.35,
+        "bank_power": power,
+        "direct_lef_footprint_mm2": banks * bank_area_um2 / 1e6,
+        "slots": 2, "banks": banks, "slot_bytes": slot_bytes,
+        "read_bytes_per_clock": per_slot * 32 * L2_PORT_EFFICIENCY,
+        "port_efficiency_assumption": L2_PORT_EFFICIENCY,
+        "controller_static_allowance_w": L2_CONTROLLER_STATIC_W,
+        "controller_dynamic_allowance_at_reference_w": L2_CONTROLLER_DYNAMIC_AT_REFERENCE_W,
+        "static_w": power["leakage_w"] * banks + L2_CONTROLLER_STATIC_W,
+        "dynamic_at_reference_w": (power["total_w"] - power["leakage_w"]) * banks + L2_CONTROLLER_DYNAMIC_AT_REFERENCE_W,
+    }
+
+
+def project(work, physical_tile, l2, count):
+    f0 = 1e12 / physical_tile["period_ps"]
+    operations = work["logical_dense_ops"]
+    external_bytes = work["lpddr_read_bytes"] + work["lpddr_write_bytes"]
+    intensity = operations / external_bytes
+    tile_static = count * physical_tile["power"]["leakage_w"]
+    tile_dynamic = count * (physical_tile["power"]["total_w"] - physical_tile["power"]["leakage_w"])
+    l2_dynamic = l2["dynamic_at_reference_w"] * f0 / (l2["bank_reference_mhz"] * 1e6)
+    fixed = SYSTEM_STATIC_W + tile_static + l2["static_w"]
+    compute_tops = operations * f0 / work["cycles"] * (count / 4) / 1e12
+    local_roof = l2["read_bytes_per_clock"] * f0 * operations / work["dma_read_bytes"] / 1e12
+    external_roof = LPDDR_GB_S * intensity / 1e3
+    fed_tops = min(compute_tops, local_roof)
+    ext_gb_s = fed_tops * 1e3 / intensity
+    external_dynamic = ext_gb_s * LPDDR_W_PER_GB_S
+    fraction = min(1, physical_tile["fmax_hz"] / f0, external_roof / fed_tops,
+                   max(0, (BOARD_W * REGULATOR - fixed) / (tile_dynamic + l2_dynamic + external_dynamic)))
+    rails = {"shared_system_static_w": SYSTEM_STATIC_W, "tile_leakage_w": tile_static,
+             "tile_dynamic_w": tile_dynamic * fraction, "l2_static_w": l2["static_w"],
+             "l2_dynamic_w": l2_dynamic * fraction, "lpddr_transfer_w": external_dynamic * fraction}
+    board_w = sum(rails.values()) / REGULATOR
+    tops = fed_tops * fraction
+    peak_ops_per_cycle = 2048 if work["mode"] == "mx4-2:4" else 1024
+    return {
+        "tiles": count,
+        "tile_die_sum_mm2": count * physical_tile["die_um2"] / 1e6,
+        "l2_macro_footprint_mm2": l2["direct_lef_footprint_mm2"],
+        "external_ops_per_byte": intensity,
+        "nominal_peak_tops": peak_ops_per_cycle * count * f0 / 1e12,
+        "nominal_rtl_tops": compute_tops,
+        "nominal_l2_roof_tops": local_roof,
+        "lpddr_roof_tops": external_roof,
+        "tile_clock_mhz": f0 * fraction / 1e6,
+        "lpddr_gb_s": ext_gb_s * fraction,
+        "tops": tops, "board_w": board_w, "tops_per_w": tops / board_w,
+        "power_rails_w": rails,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build", type=Path)
+    parser.add_argument("--orfs", type=Path, required=True)
+    parser.add_argument("--baseline", type=Path, required=True, help="v4.1 cycle breakdown JSON")
+    parser.add_argument("--physical-build", type=Path, help="separate directory containing ASAP7 tile results")
+    parser.add_argument("--variant", default="base")
+    args = parser.parse_args()
+    bench = Path(__file__).resolve().parents[1]
+    work = read_json(args.build / "simulation.json")["gemm1024"]
+    tile = physical(args.physical_build or args.build, args.variant)
+    l2 = l2_cost(args.build, args.orfs / "flow/platforms/asap7", work["dense"]["l2_slot_bytes"])
+    old_work = read_json(args.baseline)["v41"]["sparse"]
+    # Reproduce the v4.1 report's 128x128 external-reuse projection with the
+    # original tile, original schedule, and original accounting of shared costs.
+    reused = dict(old_work, dma_read_bytes=old_work["dma_read_bytes"] // 4, logical_dense_ops=2 * 1024**3)
+    old_tile = read_json(bench / "evidence/v41-last-slew-physical.json")["tile"]
+    old_power = old_tile["power_by_transition_per_clock_cycle"]["0.1"]
+    baseline = {str(n): budget(reused, 1e12 / old_tile["period_ps"], old_power["total_w"],
+                               old_power["leakage_w"], n, old_tile["die_um2"]) for n in (32, 64)}
+    board = {mode: {str(n): project(counts, tile, l2, n) for n in (32, 64)} for mode, counts in work.items()}
+    print(json.dumps({"tile": tile, "l2": l2, "board_v42": board, "board_v41_report": baseline}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

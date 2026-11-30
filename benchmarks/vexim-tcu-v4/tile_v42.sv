@@ -1,0 +1,327 @@
+module tcu42_operand_bank(input logic clk, en, wr, input logic [8:0] addr,
+                          input logic [127:0] din, output logic [127:0] data_out);
+`ifdef TCU4_ASAP7
+    fakeram_512x128 ram(.clk(clk), .ce_in(en), .we_in(wr), .addr_in(addr),
+                        .wd_in(din), .rd_out(data_out));
+`else
+    logic [127:0] words [512];
+    always_ff @(posedge clk)
+        if (en) begin
+            if (wr) words[addr] <= din;
+            else data_out <= words[addr];
+        end
+`endif
+endmodule
+
+module vexim_tcu_v42_tile(
+    input logic clk, rst,
+    input logic load_slot,
+    input logic [3:0] load_valid,
+    input logic [1:0] load_bank [4],
+    input logic [10:0] load_addr [4],
+    input logic [127:0] load_data [4],
+    output logic [1:0] free_slot,
+    input logic cmd_valid, cmd_slot,
+    output logic cmd_ready, cmd_error,
+    input logic [11:0] cmd_k,
+    input logic [1:0] cmd_mode,
+    input logic cmd_block32,
+    input logic signed [9:0] cmd_base,
+    input logic out_ready,
+    output logic out_valid,
+    output logic [3:0] out_col,
+    output logic [511:0] out_data,
+    output logic mac_issue,
+    output logic [15:0] row_enable,
+    output logic [1:0] cycle_phase
+);
+    localparam logic [10:0] SCALE_START = 1024;
+    typedef enum logic [2:0] {IDLE, INITIAL_SCALE, LATCH_SCALE, INIT_PE,
+                             READ_DATA, READ_SCALE, FLUSH} reader_state;
+    reader_state state;
+    logic active_slot, sparse;
+    logic [7:0] blocks;
+    logic [6:0] block_index;
+    logic [2:0] step;
+    logic signed [9:0] base;
+    logic mem_valid, pe_valid, data_pair, scale_pending;
+    logic [3:0] end_of_block, final_block, first_block;
+    logic [127:0] next_a_scale, next_b_scale, a_scale, b_scale;
+    logic [3:0] bank_read, selected_stripe;
+    logic [10:0] read_addr [4];
+    logic [127:0] data [4];
+    wire [9:0] data_address = sparse ? {1'b0,block_index,2'b0} + 10'(step) :
+                                        {block_index,3'b0} + 10'(step);
+    wire last_read = state == READ_DATA && step == (sparse ? 3'd3 : 3'd7);
+    wire last_block = {1'b0,block_index} + 8'd1 == blocks;
+    wire take_snapshot = end_of_block[3];
+    wire clear_pe = rst || state == INIT_PE || take_snapshot;
+    wire read_scales = state == INITIAL_SCALE || state == READ_SCALE;
+
+    // Separate result slots reserve capacity before launch and are retired in order.
+    logic result_head, result_tail, result_slot, frame_in_flight;
+    logic [1:0] reserved, result_ready;
+    assign free_slot = state == IDLE ? 2'b11 : (active_slot ? 2'b01 : 2'b10);
+    assign cmd_ready = !rst && state == IDLE && !frame_in_flight && !reserved[result_tail];
+    assign cmd_error = cmd_ready && cmd_valid && (cmd_k == 0 || cmd_k > 2048 ||
+                       cmd_k[3:0] != 0 || cmd_block32 || (cmd_mode != 1 && cmd_mode != 2));
+    wire start = cmd_valid && cmd_ready && !cmd_error;
+    assign out_valid = result_ready[result_head];
+    assign mac_issue = pe_valid;
+
+    // Keep each logical bank striped over two SRAMs. There are separate physical
+    // SRAMs for the two command slots, so reads and uploads never share a port.
+    function automatic logic [9:0] packed_address(input logic [10:0] addr);
+        return addr >= SCALE_START ? {3'b100,addr[6:0]} : addr[9:0];
+    endfunction
+
+    always_comb begin
+        bank_read = 0;
+        for (int b=0; b<4; b++) read_addr[b] = 0;
+        if (read_scales) begin
+            bank_read = 4'b1001;
+            read_addr[0] = SCALE_START + 11'(block_index);
+            read_addr[3] = read_addr[0];
+        end else if (state == READ_DATA) begin
+            bank_read = sparse ? 4'b1111 : (4'b0100 | (4'b0001 << data_address[0]));
+            read_addr[0] = sparse ? 11'(data_address) : 11'(data_address[9:1]);
+            read_addr[1] = read_addr[0];
+            read_addr[2] = 11'(data_address);
+            read_addr[3] = 11'(data_address[9:1]);
+        end
+    end
+
+    for (genvar b=0; b<4; b++) begin : banks
+        logic [127:0] word_out [2][2];
+        localparam int FIRST = b < 2 ? 0 : 2;
+        localparam int SECOND = FIRST + 1;
+        wire [9:0] read_word = packed_address(read_addr[b]);
+        assign data[b] = word_out[active_slot][selected_stripe[b]];
+        for (genvar p=0; p<2; p++) begin : stripes
+            wire first = load_valid[FIRST] && load_bank[FIRST] == 2'(b) && load_addr[FIRST][0] == 1'(p);
+            wire second = load_valid[SECOND] && load_bank[SECOND] == 2'(b) && load_addr[SECOND][0] == 1'(p);
+            // Both slots share the write-data decoder. Only the destination
+            // slot gets a write enable, and the inactive lanes are isolated.
+            wire [127:0] payload = second ? load_data[SECOND] : first ? load_data[FIRST] : 128'd0;
+            wire [10:0] write_addr = second ? load_addr[SECOND] : load_addr[FIRST];
+            wire [9:0] write_word = packed_address(write_addr);
+            for (genvar s=0; s<2; s++) begin : slots
+                wire read_en = bank_read[b] && active_slot == 1'(s) && read_word[0] == 1'(p);
+                wire write_en = (first || second) && load_slot == 1'(s) && free_slot[s];
+                wire [8:0] address = write_en ? write_word[9:1] : read_word[9:1];
+                tcu42_operand_bank ram(.clk(clk), .en(read_en || write_en), .wr(write_en),
+                    .addr(address), .din(payload), .data_out(word_out[s][p]));
+            end
+        end
+    end
+
+    wire signed [11:0] partial [16][16];
+    logic [7:0] weights_q [16];
+    logic [3:0] selectors_q [16];
+    for (genvar c=0; c<16; c++) begin : input_columns
+        always_ff @(posedge clk)
+            if (mem_valid) begin
+                weights_q[c] <= data[2][8*c+:8];
+                selectors_q[c] <= sparse ? (data_pair ? data[3][64+4*c+:4] : data[3][4*c+:4]) : 4'b0100;
+            end
+    end
+    for (genvar r=0; r<16; r++) begin : rows
+        logic [15:0] activation_q;
+        logic commit;
+        wire [7:0] dense_pair = data_pair ? data[1][8*r+:8] : data[0][8*r+:8];
+        wire issue = pe_valid && |activation_q;
+        wire gated;
+        always_ff @(posedge clk) begin
+            if (mem_valid)
+                activation_q <= sparse ? {data[1][8*r+:8], data[0][8*r+:8]} : {8'b0,dense_pair};
+            commit <= !rst && issue;
+        end
+        assign row_enable[r] = clear_pe || issue || commit;
+        tcu4_clock_gate gate(.clk(clk), .en(row_enable[r]), .gated(gated));
+        for (genvar c=0; c<16; c++) begin : columns
+            tcu4_pe pe(.gated(gated), .clear(clear_pe), .issue(issue), .commit(commit),
+                       .activation(activation_q), .weight(weights_q[c]),
+                       .select_pair(selectors_q[c]), .partial(partial[r][c]));
+        end
+    end
+
+    function automatic logic signed [31:0] saturate_sum(input logic signed [32:0] x);
+        if (x[32] == x[31]) return x[31:0];
+        return x[32] ? 32'sh80000000 : 32'sh7fffffff;
+    endfunction
+
+    function automatic logic signed [31:0] finish_alignment(
+        input logic signed [42:0] left_shift, input logic signed [12:0] right_shift,
+        input logic right, left_overflow, right_zero, negative, nonzero, sticky
+    );
+        logic signed [11:0] quotient;
+        quotient = right_shift[12:1];
+        if (!nonzero || right_zero) return 0;
+        if (right) return 32'(quotient) + 32'(right_shift[0] && (sticky || quotient[0]));
+        if (left_overflow || left_shift[42:31] != {12{left_shift[31]}})
+            return negative ? 32'sh80000000 : 32'sh7fffffff;
+        return left_shift[31:0];
+    endfunction
+
+    // Snapshot the completed PE block at its clear edge. Four groups of four
+    // column folds execute alongside the following block's MACs.
+    logic folding, snapshot_first, snapshot_last;
+    logic [1:0] group;
+    logic [2:0] fold_pipe, is_final;
+    logic [1:0] fold_group [3];
+    logic [127:0] snapshot_b_scale;
+    wire frame_complete = fold_pipe[2] && is_final[2] && fold_group[2] == 3;
+    for (genvar r=0; r<16; r++) begin : epilogue_rows
+        logic signed [10:0] a_relative;
+        wire [31:0] output_lane [4];
+        always_ff @(posedge clk)
+            if (take_snapshot)
+                a_relative <= $signed({3'b0,a_scale[8*r+:8]}) - 11'sd254 - 11'(base);
+        for (genvar c=0; c<4; c++) begin : lanes
+            logic signed [11:0] dot_block [4];
+            logic signed [31:0] total [2][4];
+            logic signed [11:0] dot_q;
+            logic signed [10:0] delta_q;
+            logic signed [42:0] left_q;
+            logic signed [12:0] right_q;
+            logic right, left_overflow, right_zero, negative, nonzero, sticky;
+            logic signed [31:0] prev0, prev1, prev2, aligned_q;
+            wire [4:0] right_amount = 5'(-delta_q);
+            wire [11:0] sticky_mask = (12'd1 << (right_amount - 5'd1)) - 1'b1;
+            wire [3:0] col_index = {group,2'(c)};
+            wire [7:0] scale = snapshot_b_scale[8*col_index+:8];
+            wire signed [31:0] sum = saturate_sum(33'(prev2) + 33'(aligned_q));
+            for (genvar i=0; i<4; i++) begin : entries
+                always_ff @(posedge clk)
+                    if (take_snapshot) dot_block[i] <= partial[r][4*i+c];
+            end
+            assign output_lane[c] = total[result_head][out_col[3:2]];
+            always_ff @(posedge clk) begin
+                if (folding) begin
+                    dot_q <= dot_block[group];
+                    delta_q <= a_relative + $signed({3'b0,scale});
+                    prev0 <= snapshot_first ? 32'sd0 : total[result_slot][group];
+                end
+                if (fold_pipe[0]) begin
+                    left_q <= 43'(dot_q) <<< delta_q[4:0];
+                    right_q <= $signed({dot_q,1'b0}) >>> right_amount;
+                    right <= delta_q < 0;
+                    left_overflow <= delta_q >= 31;
+                    right_zero <= delta_q <= -13;
+                    negative <= dot_q[11];
+                    nonzero <= dot_q != 0;
+                    sticky <= |($unsigned(dot_q) & sticky_mask);
+                    prev1 <= prev0;
+                end
+                if (fold_pipe[1]) begin
+                    aligned_q <= finish_alignment(left_q, right_q, right, left_overflow,
+                                                  right_zero, negative, nonzero, sticky);
+                    prev2 <= prev1;
+                end
+                if (fold_pipe[2]) total[result_slot][fold_group[2]] <= sum;
+            end
+        end
+        assign out_data[32*r+:32] = output_lane[out_col[1:0]];
+    end
+
+    always_comb begin
+        if (pe_valid) cycle_phase = 0;
+        else if (state == FLUSH || (state == IDLE && (frame_in_flight || reserved[result_tail]))) cycle_phase = 2;
+        else if (state == IDLE) cycle_phase = 1;
+        else cycle_phase = 3;
+    end
+
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            state <= IDLE;
+            mem_valid <= 0;
+            pe_valid <= 0;
+            scale_pending <= 0;
+            end_of_block <= 0;
+            final_block <= 0;
+            first_block <= 0;
+            folding <= 0;
+            fold_pipe <= 0;
+            is_final <= 0;
+            frame_in_flight <= 0;
+            reserved <= 0;
+            result_ready <= 0;
+            result_head <= 0;
+            result_tail <= 0;
+            out_col <= 0;
+        end else begin
+            mem_valid <= state == READ_DATA;
+            pe_valid <= mem_valid;
+            for (int b=0; b<4; b++)
+                if (bank_read[b]) selected_stripe[b] <= read_addr[b][0];
+            if (state == READ_DATA) data_pair <= data_address[0];
+            scale_pending <= read_scales;
+            if (scale_pending) begin
+                next_a_scale <= data[0];
+                next_b_scale <= data[3];
+            end
+            end_of_block <= {end_of_block[2:0], last_read};
+            final_block <= {final_block[2:0], last_block};
+            first_block <= {first_block[2:0], block_index == 0};
+            if (take_snapshot) begin
+                snapshot_b_scale <= b_scale;
+                snapshot_first <= first_block[3];
+                snapshot_last <= final_block[3];
+                folding <= 1;
+                group <= 0;
+            end else if (folding) begin
+                group <= group + 1'b1;
+                if (group == 3) folding <= 0;
+            end
+            if (take_snapshot || state == INIT_PE) begin
+                a_scale <= next_a_scale;
+                b_scale <= next_b_scale;
+            end
+            fold_pipe <= {fold_pipe[1:0], folding};
+            is_final <= {is_final[1:0], snapshot_last};
+            fold_group[0] <= group;
+            fold_group[1] <= fold_group[0];
+            fold_group[2] <= fold_group[1];
+            if (frame_complete) begin
+                result_ready[result_slot] <= 1;
+                frame_in_flight <= 0;
+            end
+            if (out_ready && out_valid) begin
+                out_col <= out_col + 1'b1;
+                if (out_col == 15) begin
+                    reserved[result_head] <= 0;
+                    result_ready[result_head] <= 0;
+                    result_head <= !result_head;
+                end
+            end
+            case (state)
+                IDLE: if (start) begin
+                    active_slot <= cmd_slot;
+                    sparse <= cmd_mode == 2;
+                    blocks <= cmd_k[11:4];
+                    base <= cmd_base;
+                    block_index <= 0;
+                    step <= 0;
+                    result_slot <= result_tail;
+                    reserved[result_tail] <= 1;
+                    result_tail <= !result_tail;
+                    frame_in_flight <= 1;
+                    state <= INITIAL_SCALE;
+                end
+                INITIAL_SCALE: state <= LATCH_SCALE;
+                LATCH_SCALE: state <= INIT_PE;
+                INIT_PE, READ_SCALE: state <= READ_DATA;
+                READ_DATA: if (last_read) begin
+                    if (last_block) state <= FLUSH;
+                    else begin
+                        block_index <= block_index + 1'b1;
+                        step <= 0;
+                        state <= READ_SCALE;
+                    end
+                end else step <= step + 1'b1;
+                FLUSH: if (take_snapshot) state <= IDLE;
+                default: state <= IDLE;
+            endcase
+        end
+    end
+endmodule

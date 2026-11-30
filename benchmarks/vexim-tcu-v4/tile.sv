@@ -62,6 +62,9 @@ module vexim_tcu_v4_tile(
     output logic [511:0] out_data,
     output logic mac_issue,
     output logic [15:0] row_enable
+`ifdef TCU4_PROFILE
+    , output logic [1:0] cycle_phase
+`endif
 );
     localparam logic [10:0] ScaleStart = 1024;
     localparam logic [10:0] TotalStart = 1152;
@@ -102,6 +105,15 @@ module vexim_tcu_v4_tile(
     assign out_valid = state == OUTPUT;
     assign out_col = column;
     assign mac_issue = state == ISSUE;
+`ifdef TCU4_PROFILE
+    always_comb begin
+        case (state)
+            ISSUE: cycle_phase = 0;
+            DRAIN, FOLD, OUTPUT_RD, OUTPUT: cycle_phase = 2;
+            default: cycle_phase = 3;
+        endcase
+    end
+`endif
 
     always_comb begin
         rd_en = 0;

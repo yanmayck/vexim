@@ -277,10 +277,73 @@ fn word(out: &mut impl Write, value: u32) -> io::Result<()> {
     out.write_all(&value.to_le_bytes())
 }
 
+const PREFETCH: u32 = 1;
+const DMA_LOAD_ASYNC: u32 = 2;
+const BARRIER: u32 = 3;
+const EXEC: u32 = 4;
+
+fn write_stream(out: &mut impl Write, beats: Vec<Beat>) -> io::Result<()> {
+    word(out, beats.len() as u32)?;
+    for beat in beats {
+        out.write_all(&beat.address.to_le_bytes())?;
+        out.write_all(&[beat.bank])?;
+        out.write_all(&beat.data)?;
+    }
+    Ok(())
+}
+
+fn write_panels(
+    out: &mut impl Write,
+    a: &Matrix,
+    b: &Matrix,
+    mode: Mode,
+    m: usize,
+    n: usize,
+) -> io::Result<()> {
+    // Two L2 slots with up to 288 KiB of packed operands each. Reducing the
+    // panel for long K also keeps legacy padded inputs within that capacity.
+    let panel = if a.k <= 1024 { 256 } else { 128 };
+    word(out, panel as u32)?;
+    let mut slot = 0;
+    for panel_row in (0..m).step_by(panel) {
+        for panel_col in (0..n).step_by(panel) {
+            let rows = (m - panel_row).min(panel).next_multiple_of(32);
+            let cols = (n - panel_col).min(panel).next_multiple_of(32);
+            word(out, PREFETCH)?;
+            for row in (0..rows).step_by(16) {
+                write_stream(out, stream(a, panel_row + row, mode, false))?;
+            }
+            for col in (0..cols).step_by(16) {
+                write_stream(out, stream(b, panel_col + col, mode, true))?;
+            }
+            for row in (0..rows).step_by(32) {
+                for col in (0..cols).step_by(32) {
+                    for value in [
+                        DMA_LOAD_ASYNC,
+                        slot,
+                        row as u32,
+                        col as u32,
+                        BARRIER,
+                        slot,
+                        EXEC,
+                        slot,
+                    ] {
+                        word(out, value)?;
+                    }
+                    slot ^= 1;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let pipelined = args.first().is_some_and(|arg| arg == "--v42");
+    let args = &args[usize::from(pipelined)..];
     let [m, n, k, mode, block, format, a_path, b_path, output] = args else {
         return Err(
-            "usage: vexim-nn M N K int8-lo|int8-hi|mx4|mx4-2:4 16 i8|f32 A B OUTPUT".into(),
+            "usage: vexim-nn [--v42] M N K int8-lo|int8-hi|mx4|mx4-2:4 16 i8|f32 A B OUTPUT".into(),
         );
     };
     let (m, n, original_k, block) = (
@@ -339,7 +402,7 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         (a_lo + b_lo).max(a_hi + b_hi + capacity_bits - 29)
     };
     let mut out = BufWriter::new(fs::File::create(Path::new(output))?);
-    out.write_all(b"VXM4")?;
+    out.write_all(if pipelined { b"VXM5" } else { b"VXM4" })?;
     for value in [
         m as u32,
         n as u32,
@@ -352,20 +415,18 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     ] {
         word(&mut out, value)?;
     }
-    for row in (0..m).step_by(32) {
-        for col in (0..n).step_by(32) {
-            for (matrix, start, weights) in [
-                (&a, row, false),
-                (&a, row + 16, false),
-                (&b, col, true),
-                (&b, col + 16, true),
-            ] {
-                let beats = stream(matrix, start, mode, weights);
-                word(&mut out, beats.len() as u32)?;
-                for beat in beats {
-                    out.write_all(&beat.address.to_le_bytes())?;
-                    out.write_all(&[beat.bank])?;
-                    out.write_all(&beat.data)?;
+    if pipelined {
+        write_panels(&mut out, &a, &b, mode, m, n)?;
+    } else {
+        for row in (0..m).step_by(32) {
+            for col in (0..n).step_by(32) {
+                for (matrix, start, weights) in [
+                    (&a, row, false),
+                    (&a, row + 16, false),
+                    (&b, col, true),
+                    (&b, col + 16, true),
+                ] {
+                    write_stream(&mut out, stream(matrix, start, mode, weights))?;
                 }
             }
         }

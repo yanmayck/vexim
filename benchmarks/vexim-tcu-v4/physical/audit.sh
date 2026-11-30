@@ -9,9 +9,10 @@ bin=$(realpath "$(dirname "$0")")
 orfs=$(realpath "$1")
 config=$(realpath "$2")
 work=$(dirname "$config")
+design=$(awk '$2 == "DESIGN_NICKNAME" {print $4}' "$config")
 variant=${3:-base}
 check=${4:-all}
-gds="$work/orfs/results/asap7/vexim_tcu_v4_tile/$variant/6_final.gds"
+gds="$work/orfs/results/asap7/$design/$variant/6_final.gds"
 test -s "$gds"
 case $check in
     all|power|drc) ;;

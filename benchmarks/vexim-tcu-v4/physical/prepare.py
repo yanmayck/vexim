@@ -17,24 +17,27 @@ def main():
     parser.add_argument("--orfs", type=Path, required=True)
     parser.add_argument("--period-ps", type=int, default=1350)
     parser.add_argument("--cts-period-ps", type=int, default=1350)
+    parser.add_argument("--v42", action="store_true", help="map the pipelined v4.2 tile")
     args = parser.parse_args()
     if args.period_ps <= 0 or args.cts_period_ps <= 0:
         parser.error("clock periods must be positive")
 
     bench = Path(__file__).resolve().parents[1]
     platform = args.orfs.resolve() / "flow/platforms/asap7"
-    ram = "fakeram_2048x128"
+    ram = "fakeram_512x128" if args.v42 else "fakeram_2048x128"
     icg = "ICGx1_ASAP7_75t_R"
-    for top in ("tile", "mesh"):
+    sources = ("tile.sv", "tile_v42.sv") if args.v42 else ("tile.sv", "mesh.sv")
+    prefix = "vexim_tcu_v42" if args.v42 else "vexim_tcu_v4"
+    for top in (("tile",) if args.v42 else ("tile", "mesh")):
         output = args.output.resolve() / top
         output.mkdir(parents=True, exist_ok=True)
-        for source in ("tile.sv", "mesh.sv"):
+        for source in sources:
             shutil.copyfile(bench / source, output / source)
         icg_def = output / "icg.sv"
         icg_def.write_text(f"(* blackbox *) module {icg}(input CLK, ENA, SE, output GCLK); endmodule\n")
         sdc = output / "clock.sdc"
         sdc.write_text(clock_constraint(args.period_ps))
-        design = f"vexim_tcu_v4_{top}"
+        design = f"{prefix}_{top}"
         macro_files = {
             "ADDITIONAL_LEFS": platform / "lef" / f"{ram}.lef",
             "ADDITIONAL_LIBS": platform / "lib/NLDM" / f"{ram}.lib",
@@ -49,7 +52,7 @@ def main():
             "SYNTH_BLACKBOXES": icg,
             "SYNTH_MEMORY_MAX_BITS": 8192,
             "ADDER_MAP_FILE": "",
-            "VERILOG_FILES": " ".join(map(str, (output / "tile.sv", output / "mesh.sv", icg_def, ram_def))),
+            "VERILOG_FILES": " ".join(str(file) for file in (*(output / source for source in sources), icg_def, ram_def)),
             "SDC_FILE": sdc, "GDS_ALLOW_EMPTY": ram, "SLEW_MARGIN": 35,
             "HOLD_SLACK_MARGIN": 20, "MACRO_PLACE_HALO": "5 5",
             # IR analysis is separate from extraction and OpenSTA power.
@@ -63,6 +66,8 @@ def main():
             cts.write_text(clock_constraint(args.cts_period_ps))
             config.update(DIE_AREA="0 0 400 370", CORE_AREA="5 5 395 365", PLACE_DENSITY="0.45",
                           GPL_TIMING_DRIVEN=0, PRE_CTS_TCL=cts)
+            if args.v42:
+                config.update(DIE_AREA="0 0 435 420", CORE_AREA="5 5 430 415")
         else:
             # Map the NoC independently and link the actual mapped tile four times.
             config["SYNTH_BLACKBOXES"] = f"{icg} vexim_tcu_v4_tile"

@@ -18,6 +18,9 @@ module vexim_tcu_v4_mesh(
     output logic [511:0] out_data [4],
     output logic [3:0] mac_issue, forwarded,
     output logic [15:0] row_enable [4]
+`ifdef TCU4_PROFILE
+    , output logic [1:0] cycle_phase [4]
+`endif
 );
     logic [3:0] tile_ready, error;
     logic [3:0] hop;
@@ -63,6 +66,10 @@ module vexim_tcu_v4_mesh(
             .cmd_ready(tile_ready[i]), .cmd_error(error[i]), .cmd_k(cmd_k), .cmd_mode(cmd_mode),
             .cmd_block32(cmd_block32), .cmd_base(cmd_base), .out_ready(out_ready[i]),
             .out_valid(out_valid[i]), .out_col(out_col[i]), .out_data(out_data[i]),
-            .mac_issue(mac_issue[i]), .row_enable(row_enable[i]));
+            .mac_issue(mac_issue[i]), .row_enable(row_enable[i])
+`ifdef TCU4_PROFILE
+            , .cycle_phase(cycle_phase[i])
+`endif
+        );
     end
 endmodule

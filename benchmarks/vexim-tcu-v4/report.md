@@ -1,4 +1,55 @@
-# Vexim-TCU v4.1 para Edge AI
+# Vexim-TCU v4.2 para Edge AI
+
+A v4.2 parte de `f45ca31`. A definição Verilog do PE INT4/E8M0 é idêntica à da v4.1. A revisão troca a alimentação do array e o escalonamento da acumulação e do DMA.
+
+## Perfil RTL do GEMM 1024³
+
+Os contadores classificam ciclos de cada tile. Em cada execução, a soma das quatro classes é exatamente quatro vezes os ciclos da malha. `compute_active` conta ciclos de emissão do array, inclusive uma janela em que o clock gating pode congelar uma linha zerada. `dma_load_stall` conta a espera exposta por operandos. `drain_stall` inclui o escoamento do pipeline e o fold dos parciais quando bloqueiam a emissão. `ctrl_overhead` inclui preparação de escala, limpeza e sincronização. O teste usa o mesmo padrão determinístico de lacunas de entrada nas duas revisões.
+
+| Revisão e modo | Ciclos da malha | Computação | Espera por carga | Dreno e fold | Controle |
+|---|---:|---:|---:|---:|---:|
+| v4.1 denso | 3.808.256 | 13,77% | 16,46% | 64,55% | 5,23% |
+| v4.1 2:4 | 3.546.112 | 7,39% | 17,67% | 69,32% | 5,62% |
+| v4.2 denso | 613.705 | **85,43%** | 1,55% | 1,67% | 11,35% |
+| v4.2 2:4 | 350.537 | **74,78%** | 2,42% | 2,93% | 19,87% |
+
+O maior bloqueio da v4.1 era o fold serial em SRAM. A v4.2 captura os parciais na fronteira do bloco E8M0 e processa quatro colunas por ciclo enquanto os PEs recebem os próximos pares. Em 2:4 há uma janela de quatro emissões e um ciclo de separação entre blocos, que também busca as escalas. O par de slots de resultado permite drenar uma saída enquanto o tile calcula o próximo frame. No 1024³ esparso, o RTL registrou 246.543 ciclos de malha com DMA e computação simultâneos e 13.299 com dreno e computação simultâneos.
+
+Os dois slots de entrada têm SRAMs fisicamente separadas. Cada banco lógico é dividido em duas faixas de endereço par e ímpar. O tile aceita dois beats de 128 bits de A e dois de B por ciclo, totalizando 64 bytes por ciclo na entrada local. O multicast registrado distribui os mesmos beats aos dois consumidores da linha ou coluna da malha. São 16 macros `fakeram_512x128`, com 128 KiB físicos por tile. A v4.1 usava quatro macros de 32 KiB cada. A acumulação INT32 e os slots de saída da v4.2 usam registradores.
+
+Os 1.048.576 resultados de cada modo coincidiram com a v4.1 e com a referência inteira do compilador. Em dois passes INT8, o MLP reteve **348 de 360 acertos (96,67%)** e os **3.600 logits** coincidiram com o ONNX. QKV e FFN passaram no teste do Transformer. Um teste 64×64×16 com longos bloqueios na saída conferiu outros 4.096 resultados bit a bit. [Resultados Verilator e SHA-256 dos resultados](evidence/v42-benchmark.json)
+
+## Tiling e tráfego externo
+
+`vexim-nn --v42` emite `VXM5`. `PREFETCH` descreve o painel empacotado, `DMA_LOAD_ASYNC` inicia a carga de um frame 32×32 em um dos dois slots locais, `BARRIER` verifica a conclusão da carga desse slot e `EXEC` lança o frame. Cada frame ocupa quatro tiles 16×16. O compilador usa painéis 256×256 até K=1.024 e 128×128 acima desse limite, com 288 KiB de capacidade em cada slot L2. A malha e os slots locais rodam em RTL. O harness interpreta as instruções e modela os dois slots L2, com prefetch do próximo painel e taxa de reposição de 32 bytes por ciclo. O contador LPDDR5 representa a fronteira externa desse modelo.
+
+| 1024³ | Leitura v4.1 | Leitura v4.2 | Escrita INT32 | Tráfego total v4.2 |
+|---|---:|---:|---:|---:|
+| Denso | 36 MiB | 4,5 MiB | 4 MiB | **8,5 MiB** |
+| 2:4 | 32 MiB | 4 MiB | 4 MiB | **8 MiB** |
+
+O ganho vem do reuso oito vezes maior na fronteira LPDDR5. O DMA local continua consumindo 36 MiB de entradas densas ou 32 MiB esparsas. A projeção de placa cobra esse tráfego no dimensionamento da interface do L2. A distribuição na malha de 32 ou 64 tiles permanece uma projeção.
+
+## Medição física e Roofline da v4.2
+
+A medição física da versão com o decodificador de escrita compartilhado está em execução. O perfil RTL e os bytes acima já foram verificados.
+
+### Reprodução do perfil
+
+Os comandos usam a imagem Verilator e as dependências Python da reprodução da v4.1, abaixo.
+
+```bash
+bench=benchmarks/vexim-tcu-v4
+python3 "$bench/run.py" build/v42-reference --profile --gemm1024
+python3 "$bench/run.py" build/v42 --v42 --gemm1024
+for mode in mx4 mx4-2:4; do
+  cmp "build/v42-reference/gemm1024/$mode/rtl.i32" "build/v42/gemm1024/$mode/rtl.i32"
+done
+```
+
+---
+
+## Relatório de referência da v4.1
 
 A v4.1 parte do commit [7022192](https://github.com/yanmayck/vexim/tree/7022192add4900c7b28d8cfd5ff542ac849d22b8/benchmarks/vexim-tcu-v4). O Verilator confirmou a execução densa e 2:4 de INT4/E8M0 e a equivalência bit a bit do MLP ONNX executado com INT8 decomposto. O benchmark anterior continua auditável em [simulação v4](evidence/simulation.json) e [medições físicas v4](evidence/physical.json).
 

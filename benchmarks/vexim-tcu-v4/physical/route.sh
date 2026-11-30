@@ -9,12 +9,13 @@ bin=$(realpath "$(dirname "$0")")
 orfs=$(realpath "$1")
 config=$(realpath "$2")
 work=$(dirname "$config")
+design=$(awk '$2 == "DESIGN_NICKNAME" {print $4}' "$config")
 variant=${3:-base}
 input=${4:-$variant}
-r="$work/orfs/results/asap7/vexim_tcu_v4_tile/$variant"
+r="$work/orfs/results/asap7/$design/$variant"
 cp "$bin/detail.tcl" "$work/detail.tcl"
 cp "$bin/pin_access.tcl" "$work/pin_access.tcl"
-grt="$work/orfs/results/asap7/vexim_tcu_v4_tile/$input/5_1_grt"
+grt="$work/orfs/results/asap7/$design/$input/5_1_grt"
 access="$r/5_1_grt_access"
 if [[ ! -s "$access.odb" || ! -s "$access.sdc" ||
       "$grt.odb" -nt "$access.odb" || "$grt.sdc" -nt "$access.sdc" ]]; then

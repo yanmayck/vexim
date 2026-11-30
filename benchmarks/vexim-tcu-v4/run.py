@@ -62,10 +62,11 @@ def attention(q, k, v, nheads):
 
 
 class Runner:
-    def __init__(self, root, compiler, simulator):
+    def __init__(self, root, compiler, simulator, v42=False):
         self.root = root
         self.compiler = compiler
         self.simulator = simulator
+        self.v42 = v42
 
     def matmul(self, name, a, b, mode, block):
         if mode == "int8":
@@ -83,6 +84,9 @@ class Runner:
                 passes.extend((lo_counts, hi_counts))
             fields = ("cycles", "dma_read_bytes", "dma_write_bytes", "multicast_bytes", "scale_bytes",
                       "core_issue_cycles", "enabled_row_cycles", "compared_outputs")
+            if self.v42:
+                fields += ("lpddr_read_bytes", "lpddr_write_bytes", "compute_active", "dma_load_stall",
+                           "drain_stall", "ctrl_overhead", "dma_compute_overlap_cycles", "drain_compute_overlap_cycles")
             counts = {key: sum(p[key] for p in passes) for key in fields}
             counts.update(shape=shape, rtl_submissions=len(passes), logical_dense_ops=2 * int(np.prod(shape)))
             counts["dense_ops_per_cycle"] = counts["logical_dense_ops"] / counts["cycles"]
@@ -102,8 +106,10 @@ class Runner:
         dtype = "i8" if a.dtype == np.int8 else "f32"
         a.tofile(root / "a.bin")
         b.tofile(root / "b.bin")
-        command, output = root / "commands.vxm4", root / "rtl.i32"
-        subprocess.run([self.compiler, str(m), str(n), str(k), mode, str(block), dtype,
+        command = root / ("commands.vxm5" if self.v42 else "commands.vxm4")
+        output = root / "rtl.i32"
+        options = ["--v42"] if self.v42 else []
+        subprocess.run([self.compiler, *options, str(m), str(n), str(k), mode, str(block), dtype,
                         root / "a.bin", root / "b.bin", command], check=True)
         result = subprocess.check_output([self.simulator, command, output], text=True)
         counters = json.loads(result)
@@ -113,6 +119,10 @@ class Runner:
                         logical_dense_ops=ops, dense_ops_per_cycle=ops / counters["cycles"],
                         dense_ops_per_dma_byte=ops / dma,
                         active_row_fraction=counters["enabled_row_cycles"] / (64 * counters["cycles"]))
+        if "compute_active" in counters:
+            assert sum(counters[key] for key in ("compute_active", "dma_load_stall", "drain_stall",
+                                                "ctrl_overhead")) == 4 * counters["cycles"]
+            counters["array_utilization"] = counters["compute_active"] / (4 * counters["cycles"])
         (root / "counters.json").write_text(json.dumps(counters, indent=2) + "\n")
         actual = np.fromfile(output, dtype="<i4").reshape(m, n)
         return np.ldexp(actual.astype(np.float64), counters["base"]), counters
@@ -205,7 +215,7 @@ def checks(runner):
     sparse, sparse_counts = runner.matmul("checks/same-weights-sparse", a, pruned, "mx4-2:4", 16)
     np.testing.assert_array_equal(dense, sparse)
     zero, zero_counts = runner.matmul("checks/zero-a", np.zeros_like(a), b, "mx4", 16)
-    assert not np.count_nonzero(zero) and zero_counts["enabled_row_cycles"] == 5 * 64
+    assert not np.count_nonzero(zero) and zero_counts["enabled_row_cycles"] == (6 if runner.v42 else 5) * 64
 
     # Same retained weights, full 2x2 utilization and sufficient K to expose
     # actual payload and fold costs. Exact v2/v3 benchmark shape.
@@ -234,17 +244,32 @@ def checks(runner):
             "gemm64_sparse": tiled_sparse, "max_depth": max_depth, "shift_range": shifts}
 
 
-def build(root, image):
+def gemm1024(runner):
+    rng = np.random.default_rng(2068)
+    a = rng.integers(-96, 97, (1024, 1024), dtype=np.int8)
+    b = rng.integers(-63, 64, (1024, 1024), dtype=np.int8)
+    b[1::4] = b[2::4] = 0
+    dense, dense_counts = runner.matmul("gemm1024/mx4", a, b, "mx4", 16)
+    sparse, sparse_counts = runner.matmul("gemm1024/mx4-2:4", a, b, "mx4-2:4", 16)
+    np.testing.assert_array_equal(dense, sparse)
+    return {"dense": dense_counts, "sparse": sparse_counts}
+
+
+def build(root, image, v42=False, profile=False):
     compiler = root / "rust/release/vexim-nn"
     subprocess.run(["cargo", "build", "--offline", "--release", "--target-dir", root / "rust",
                     "--manifest-path", BENCH / "vexim-nn/Cargo.toml"], check=True)
-    args = ["verilator", "-Wno-fatal", "--cc", "--exe", "--build", "-j", "2",
-            "--Mdir", "/out/verilator", "--top-module", "vexim_tcu_v4_mesh"] + [
-                f"/repo/benchmarks/{BENCH.name}/{file}" for file in ("tile.sv", "mesh.sv", "simulate.cpp")]
+    top = "vexim_tcu_v42_mesh" if v42 else "vexim_tcu_v4_mesh"
+    files = (("tile.sv", "tile_v42.sv", "mesh_v42.sv", "simulate_v42.cpp") if v42 else
+             ("tile.sv", "mesh.sv", "simulate.cpp"))
+    options = ["-DTCU4_PROFILE", "-CFLAGS", "-DTCU4_PROFILE"] if profile else []
+    args = ["-Wno-fatal", *options, "--cc", "--exe", "--build", "-j", "2",
+            "--Mdir", "/out/verilator", "--top-module", top] + [
+                f"/repo/benchmarks/{BENCH.name}/{file}" for file in files]
     with (root / "verilator.log").open("w") as log:
         subprocess.run(["docker", "run", "--rm", "-v", f"{REPO}:/repo:ro", "-v", f"{root}:/out",
-                        "--entrypoint", "verilator", image, *args[1:]], stdout=log, stderr=subprocess.STDOUT, check=True)
-    return compiler, root / "verilator/Vvexim_tcu_v4_mesh"
+                        "--entrypoint", "verilator", image, *args], stdout=log, stderr=subprocess.STDOUT, check=True)
+    return compiler, root / "verilator" / f"V{top}"
 
 
 def main():
@@ -253,17 +278,25 @@ def main():
     parser.add_argument("--digits-dir", type=Path, help="use existing v3 ONNX model, inputs, labels and outputs")
     parser.add_argument("--reuse-build", action="store_true")
     parser.add_argument("--image", default="vexim-tcu-h100")
+    revision = parser.add_mutually_exclusive_group()
+    revision.add_argument("--v42", action="store_true", help="build and execute the pipelined v4.2 RTL and VXM5")
+    revision.add_argument("--profile", action="store_true", help="profile v4.1 with RTL cycle categories")
+    parser.add_argument("--gemm1024", action="store_true", help="include the instrumented dense and 2:4 1024-cube GEMM")
     args = parser.parse_args()
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=True)
     if args.reuse_build:
-        compiler, simulator = root / "rust/release/vexim-nn", root / "verilator/Vvexim_tcu_v4_mesh"
+        top = "Vvexim_tcu_v42_mesh" if args.v42 else "Vvexim_tcu_v4_mesh"
+        compiler, simulator = root / "rust/release/vexim-nn", root / "verilator" / top
     else:
-        compiler, simulator = build(root, args.image)
-    runner = Runner(root, compiler, simulator)
+        compiler, simulator = build(root, args.image, args.v42, args.profile)
+    runner = Runner(root, compiler, simulator, args.v42)
 
     suite = {"checks": checks(runner)}
     print("RTL equivalence, zero isolation and multicast checks passed", flush=True)
+    if args.gemm1024:
+        suite["gemm1024"] = gemm1024(runner)
+        print("1024-cube dense and sparse RTL outputs match bit for bit", flush=True)
     suite["outliers"] = stress(runner)
     print("Outlier stresses passed", flush=True)
 

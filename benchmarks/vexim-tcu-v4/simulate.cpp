@@ -29,12 +29,19 @@ struct Simulation {
     Vvexim_tcu_v4_mesh dut;
     uint64_t cycles = 0, core_issue_cycles = 0, enabled_rows = 0;
     uint64_t input_beats = 0, forwarded = 0, output_beats = 0, scale_beats = 0;
+#ifdef TCU4_PROFILE
+    std::array<uint64_t, 4> phase{};
+    bool uploading = false;
+#endif
 
     void low() {
         dut.clk = 0;
         dut.eval();
     }
     void edge() {
+#ifdef TCU4_PROFILE
+        for (int i = 0; i < 4; ++i) ++phase[uploading ? 1 : dut.cycle_phase[i]];
+#endif
         forwarded += __builtin_popcount(dut.forwarded);
         core_issue_cycles += __builtin_popcount(dut.mac_issue);
         for (int i = 0; i < 4; ++i) enabled_rows += __builtin_popcount(dut.row_enable[i]);
@@ -53,6 +60,9 @@ struct Simulation {
         dut.rst = 0;
         low();
         cycles = enabled_rows = 0;
+#ifdef TCU4_PROFILE
+        phase.fill(0);
+#endif
     }
 
     void run_frame(std::istream& commands, unsigned row, unsigned col, unsigned m, unsigned n,
@@ -72,6 +82,9 @@ struct Simulation {
             }
         }
         std::array<unsigned, 4> next{};
+#ifdef TCU4_PROFILE
+        uploading = true;
+#endif
         for (unsigned round = 0; ; ++round) {
             bool done = true;
             dut.load_valid = 0;
@@ -99,6 +112,9 @@ struct Simulation {
             if (round >= 14000) throw std::runtime_error("upload timeout");
             edge();
         }
+#ifdef TCU4_PROFILE
+        uploading = false;
+#endif
         dut.cmd_valid = 1;
         low();
         for (unsigned wait = 0; !dut.cmd_ready; ++wait) {
@@ -175,7 +191,12 @@ int main(int argc, char** argv) {
                   << ",\"multicast_bytes\":" << sim.forwarded * 16 << ",\"dma_write_bytes\":" << sim.output_beats * 64
                   << ",\"scale_bytes\":" << sim.scale_beats * 16 << ",\"base\":" << base
                   << ",\"frames\":" << frames << ",\"padded_k\":" << padded_k
-                  << ",\"compared_outputs\":" << output.size() << "}\n";
+                  << ",\"compared_outputs\":" << output.size();
+#ifdef TCU4_PROFILE
+        std::cout << ",\"compute_active\":" << sim.phase[0] << ",\"dma_load_stall\":" << sim.phase[1]
+                  << ",\"drain_stall\":" << sim.phase[2] << ",\"ctrl_overhead\":" << sim.phase[3];
+#endif
+        std::cout << "}\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
