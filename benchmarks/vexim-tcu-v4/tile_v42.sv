@@ -61,13 +61,34 @@ module vexim_tcu_v42_tile(
     // Separate result slots reserve capacity before launch and are retired in order.
     logic result_head, result_tail, result_slot, frame_in_flight;
     logic [1:0] reserved, result_ready;
+    logic staged_slot;
+    logic [3:0] staged_valid;
+    logic [1:0] staged_bank [4];
+    logic [10:0] staged_addr [4];
+    logic [127:0] staged_data [4];
     assign free_slot = state == IDLE ? 2'b11 : (active_slot ? 2'b01 : 2'b10);
-    assign cmd_ready = !rst && state == IDLE && !frame_in_flight && !reserved[result_tail];
+    wire load_for_command = (|load_valid) && load_slot == cmd_slot;
+    wire write_for_command = (|staged_valid) && staged_slot == cmd_slot;
+    assign cmd_ready = !rst && state == IDLE && !frame_in_flight && !reserved[result_tail] &&
+                       !load_for_command && !write_for_command;
     assign cmd_error = cmd_ready && cmd_valid && (cmd_k == 0 || cmd_k > 2048 ||
                        cmd_k[3:0] != 0 || cmd_block32 || (cmd_mode != 1 && cmd_mode != 2));
     wire start = cmd_valid && cmd_ready && !cmd_error;
     assign out_valid = result_ready[result_head];
     assign mac_issue = pe_valid;
+
+    // The multicast ingress pipeline terminates inside the physical tile.
+    // Its slot tag remains live until the SRAM write is visible to a command.
+    always_ff @(posedge clk) begin
+        staged_valid <= !rst && free_slot[load_slot] ? load_valid : 4'b0;
+        if (|load_valid) staged_slot <= load_slot;
+        for (int lane=0; lane<4; lane++)
+            if (load_valid[lane]) begin
+                staged_bank[lane] <= load_bank[lane];
+                staged_addr[lane] <= load_addr[lane];
+                staged_data[lane] <= load_data[lane];
+            end
+    end
 
     // Keep each logical bank striped over two SRAMs. There are separate physical
     // SRAMs for the two command slots, so reads and uploads never share a port.
@@ -98,16 +119,16 @@ module vexim_tcu_v42_tile(
         wire [9:0] read_word = packed_address(read_addr[b]);
         assign data[b] = word_out[active_slot][selected_stripe[b]];
         for (genvar p=0; p<2; p++) begin : stripes
-            wire first = load_valid[FIRST] && load_bank[FIRST] == 2'(b) && load_addr[FIRST][0] == 1'(p);
-            wire second = load_valid[SECOND] && load_bank[SECOND] == 2'(b) && load_addr[SECOND][0] == 1'(p);
+            wire first = staged_valid[FIRST] && staged_bank[FIRST] == 2'(b) && staged_addr[FIRST][0] == 1'(p);
+            wire second = staged_valid[SECOND] && staged_bank[SECOND] == 2'(b) && staged_addr[SECOND][0] == 1'(p);
             // Both slots share the write-data decoder. Only the destination
             // slot gets a write enable, and the inactive lanes are isolated.
-            wire [127:0] payload = second ? load_data[SECOND] : first ? load_data[FIRST] : 128'd0;
-            wire [10:0] write_addr = second ? load_addr[SECOND] : load_addr[FIRST];
+            wire [127:0] payload = second ? staged_data[SECOND] : first ? staged_data[FIRST] : 128'd0;
+            wire [10:0] write_addr = second ? staged_addr[SECOND] : staged_addr[FIRST];
             wire [9:0] write_word = packed_address(write_addr);
             for (genvar s=0; s<2; s++) begin : slots
                 wire read_en = bank_read[b] && active_slot == 1'(s) && read_word[0] == 1'(p);
-                wire write_en = (first || second) && load_slot == 1'(s) && free_slot[s];
+                wire write_en = (first || second) && staged_slot == 1'(s) && free_slot[s];
                 wire [8:0] address = write_en ? write_word[9:1] : read_word[9:1];
                 tcu42_operand_bank ram(.clk(clk), .en(read_en || write_en), .wr(write_en),
                     .addr(address), .din(payload), .data_out(word_out[s][p]));

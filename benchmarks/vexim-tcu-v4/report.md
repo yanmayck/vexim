@@ -34,6 +34,10 @@ O ganho vem do reuso oito vezes maior na fronteira LPDDR5. O DMA local continua 
 
 A medição física da versão com o decodificador de escrita compartilhado está em execução. O perfil RTL e os bytes acima já foram verificados.
 
+O modelo de placa dimensiona dois conjuntos de 36 macros `fakeram7_256x256`, um para leitura e outro para a reposição do próximo painel. As 72 macros fornecem 576 KiB e somam **0,2011 mm²** pelos contornos LEF. O OpenSTA estima **2,128 mW por macro** com a biblioteca de SRAM TT, carga de saída de 1 fF, atividade de 0,10 por ciclo e clock de 740,74 MHz. As macros somam 153,22 mW nesse ponto. A projeção reserva mais 10 mW estáticos e 50 mW dinâmicos para o controlador L2. A área do controlador e da distribuição de dados ainda depende de implementação física.
+
+O modelo escala o clock do tile e do L2 à mesma taxa, mantém o leakage e usa a mesma LPDDR5 de 32 GB/s, 20 pJ/bit e eficiência de regulação de 88% da v4.1. Cobra 0,85 W de base para PHY, LPDDR5, host e NoC/DMA. O teto interno de alimentação é de 864 bytes por ciclo, obtidos com 36 bancos de leitura, 32 bytes por banco e eficiência assumida de 75%. A vazão nominal usa o mínimo entre os ciclos RTL escalados pelo número de grupos, esse teto do L2 e a LPDDR5. Em seguida, a potência determina a redução de clock. A taxa da interface PHY segue o domínio da LPDDR5. [Fórmulas da projeção](physical/project-v42.py)
+
 ### Reprodução do perfil
 
 Os comandos usam a imagem Verilator e as dependências Python da reprodução da v4.1, abaixo.
@@ -45,6 +49,26 @@ python3 "$bench/run.py" build/v42 --v42 --gemm1024
 for mode in mx4 mx4-2:4; do
   cmp "build/v42-reference/gemm1024/$mode/rtl.i32" "build/v42/gemm1024/$mode/rtl.i32"
 done
+```
+
+### Reprodução física da v4.2
+
+Use o checkout ORFS e a imagem fixados nas instruções da v4.1. Extraia o OpenROAD original da mesma imagem antes de ajustar o tamanho do lote do TritonRoute.
+
+```bash
+out=build/v42
+python3 "$bench/physical/prepare.py" "$out/asap7" --orfs "$orfs" --v42
+tile=$(realpath "$out/asap7/tile")
+"$bench/physical/run.sh" "$orfs" "$tile/config.mk" grt
+cp "$bench/physical/l2-"{power.tcl,probe.v} "$tile/"
+"$bench/physical/run.sh" "$orfs" "$tile/config.mk" run \
+  RUN_SCRIPT="$tile/l2-power.tcl" RUN_LOG_NAME_STEM=l2-power |& tee "$out/l2-power.log"
+python3 "$bench/physical/tune-drt-batch.py" "$out/openroad-stock" "$out/openroad-batch16" --batch-size 16
+ORFS_OPENROAD_BIN="$out/openroad-batch16" TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4 \
+  "$bench/physical/route.sh" "$orfs" "$tile/config.mk" |& tee "$out/tile-finish.log"
+"$bench/physical/audit.sh" "$orfs" "$tile/config.mk" base power
+python3 "$bench/physical/project-v42.py" "$out" --orfs "$orfs" \
+  --baseline "$bench/evidence/v42-benchmark.json"
 ```
 
 ---

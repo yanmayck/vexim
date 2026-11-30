@@ -46,13 +46,14 @@ def main():
         for required in (*macro_files.values(), ram_def):
             if not required.is_file():
                 raise FileNotFoundError(required)
+        verilog_files = [output / source for source in sources] + [icg_def, ram_def]
         config = {
             "DESIGN_NICKNAME": design, "DESIGN_NAME": design, "PLATFORM": "asap7",
             "SYNTH_HDL_FRONTEND": "slang", "VERILOG_DEFINES": "-DTCU4_ASAP7",
             "SYNTH_BLACKBOXES": icg,
             "SYNTH_MEMORY_MAX_BITS": 8192,
             "ADDER_MAP_FILE": "",
-            "VERILOG_FILES": " ".join(str(file) for file in (*(output / source for source in sources), icg_def, ram_def)),
+            "VERILOG_FILES": " ".join(map(str, verilog_files)),
             "SDC_FILE": sdc, "GDS_ALLOW_EMPTY": ram, "SLEW_MARGIN": 35,
             "HOLD_SLACK_MARGIN": 20, "MACRO_PLACE_HALO": "5 5",
             # IR analysis is separate from extraction and OpenSTA power.

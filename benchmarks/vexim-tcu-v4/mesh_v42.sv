@@ -1,5 +1,5 @@
-// Two beats per A row or B column. Register the multicast once before the
-// two consumers, and hold command launch until the selected upload drains.
+// Two beats per A row or B column. Multicast to the ingress registers of
+// both consumers. The tile holds launch until its selected upload drains.
 module vexim_tcu_v42_mesh(
     input logic clk, rst,
     input logic load_slot,
@@ -24,27 +24,13 @@ module vexim_tcu_v42_mesh(
     output logic [1:0] cycle_phase [4]
 );
     logic [3:0] tile_ready, error;
-    logic resident_slot;
     logic [1:0] slots_free [4];
-    logic [1:0] bank_q [8];
-    logic [10:0] address_q [8];
-    logic [127:0] data_q [8];
-    wire pending = (|forwarded) && resident_slot == cmd_slot;
-    wire incoming = (|load_valid) && load_slot == cmd_slot;
-    assign cmd_ready = (&tile_ready) && !pending && !incoming;
+    assign cmd_ready = &tile_ready;
     assign load_ready = !rst && slots_free[0][load_slot] && slots_free[1][load_slot] &&
                                slots_free[2][load_slot] && slots_free[3][load_slot];
     assign cmd_error = |error;
-    always_ff @(posedge clk) begin
+    always_ff @(posedge clk)
         forwarded <= !rst && load_ready ? load_valid : 8'd0;
-        if (load_ready && |load_valid) resident_slot <= load_slot;
-        for (int lane=0; lane<8; lane++)
-            if (load_ready && load_valid[lane]) begin
-                bank_q[lane] <= load_bank[lane];
-                address_q[lane] <= load_addr[lane];
-                data_q[lane] <= load_data[lane];
-            end
-    end
     for (genvar tile=0; tile<4; tile++) begin : tiles
         localparam int A = (tile/2)*2;
         localparam int B = 4+(tile%2)*2;
@@ -54,12 +40,12 @@ module vexim_tcu_v42_mesh(
         logic [127:0] payloads [4];
         for (genvar lane=0; lane<4; lane++) begin : receive
             localparam int SRC = lane < 2 ? A+lane : B+lane-2;
-            assign write_valid[lane] = forwarded[SRC];
-            assign banks[lane] = bank_q[SRC];
-            assign addresses[lane] = address_q[SRC];
-            assign payloads[lane] = data_q[SRC];
+            assign write_valid[lane] = load_ready && load_valid[SRC];
+            assign banks[lane] = load_bank[SRC];
+            assign addresses[lane] = load_addr[SRC];
+            assign payloads[lane] = load_data[SRC];
         end
-        vexim_tcu_v42_tile engine(.clk(clk), .rst(rst), .load_slot(resident_slot),
+        vexim_tcu_v42_tile engine(.clk(clk), .rst(rst), .load_slot(load_slot),
             .load_valid(write_valid), .load_bank(banks), .load_addr(addresses), .load_data(payloads),
             .free_slot(slots_free[tile]), .cmd_valid(cmd_valid && cmd_ready), .cmd_slot(cmd_slot),
             .cmd_ready(tile_ready[tile]), .cmd_error(error[tile]), .cmd_k(cmd_k), .cmd_mode(cmd_mode),

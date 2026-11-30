@@ -107,9 +107,10 @@ module vexim_tcu_v4_tile(
     assign mac_issue = state == ISSUE;
 `ifdef TCU4_PROFILE
     always_comb begin
-        case (state)
-            ISSUE: cycle_phase = 0;
-            DRAIN, FOLD, OUTPUT_RD, OUTPUT: cycle_phase = 2;
+        if (pe_valid)
+            cycle_phase = 0;
+        else case (state)
+            ISSUE, DRAIN, FOLD, OUTPUT_RD, OUTPUT: cycle_phase = 2;
             default: cycle_phase = 3;
         endcase
     end

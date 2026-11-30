@@ -9,11 +9,12 @@ bin=$(realpath "$(dirname "$0")")
 orfs=$(realpath "$1")
 config=$(realpath "$2")
 work=$(dirname "$config")
+design=$(awk '$2 == "DESIGN_NICKNAME" {print $4}' "$config")
 base=${3:-base}
 variant=${4:-eco}
 input="$variant-input"
 test "$base" != "$variant"
-results="$work/orfs/results/asap7/vexim_tcu_v4_tile"
+results="$work/orfs/results/asap7/$design"
 test -s "$results/$base/6_final.spef"
 cp "$bin/../../vexim-tcu-v3/physical/asap7-eco.tcl" "$work/asap7-eco.tcl"
 script="$work/asap7-eco.tcl"
