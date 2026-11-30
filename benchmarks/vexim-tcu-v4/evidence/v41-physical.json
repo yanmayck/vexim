@@ -171,6 +171,10 @@
       "6_final.spef": "fccde4eb3e4e44614ea697125971f6c5a7f60faf63ff06944fac585c195cbe5d"
     },
     "finish_sampled_rss_peak_kib": 6755992,
+    "klayout_memory_stops_kib": {
+      "tile-audit.log": 9964456,
+      "tile-drc-highrss.log": 22021668
+    },
     "detail_router": {
       "source_image": "openroad/orfs@sha256:581c019dc97bfd0a5fe3f71cfbf3f6781c9922c48e0c2e6c341a1c178ec1ef43",
       "original_executable_sha256": "a60f129e24d6537373ce22ce909161acdc7d64243f219bb03467ed6a5493ef6f",

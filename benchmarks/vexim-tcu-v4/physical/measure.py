@@ -187,6 +187,14 @@ def collect(output, variant):
     finish = output / ("tile-finish.log" if variant == "base" else f"tile-{variant}-finish.log")
     memory_peaks = re.findall(r"sampled aggregate RSS peak: (\d+) KiB", finish.read_text()) if finish.is_file() else []
     physical["finish_sampled_rss_peak_kib"] = max(map(int, memory_peaks), default=None)
+    audit_prefix = "tile" if variant == "base" else f"tile-{variant}"
+    physical["klayout_memory_stops_kib"] = {}
+    for name in (f"{audit_prefix}-audit.log", f"{audit_prefix}-drc-highrss.log"):
+        audit_log = output / name
+        if audit_log.is_file():
+            stopped = re.search(r"memory guard stopped the job at (\d+) KiB aggregate RSS", audit_log.read_text())
+            if stopped:
+                physical["klayout_memory_stops_kib"][name] = int(stopped.group(1))
     physical["detail_router"] = read_json(output / "drt-tool.json")
     route_log = logs / "5_2_route.log"
     if route_log.is_file():

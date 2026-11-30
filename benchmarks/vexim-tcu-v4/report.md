@@ -55,7 +55,13 @@ O denominador de área é o die roteado de **0,1480 mm²**. O pico usa 512 produ
 
 O primeiro `repair_design` com o SPEF de referência inseriu 38 buffers. `repair_timing` confirmou setup e hold antes da nova rota. O segundo TritonRoute zerou as marcações de rota em 34min e teve pico de processo de 6,72 GiB. Com o novo SPEF, o OpenSTA confirmou setup de +130,30 ps e hold de +25,77 ps, mas as violações de transição subiram de 13 para 28. A estimativa a 0,10 transição por ciclo foi 51,07 mW. A primeira rota permaneceu como referência do modelo de placa. [Medições do reparo automático](evidence/v41-eco-physical.json)
 
-O DRC do KLayout sobre o primeiro GDS já confirmou 627 marcações em `GATE.S.1` e duas em `GATE.ACTIVE.S.4`. O primeiro grupo foi reproduzido no canal entre as macros, onde as pontas de gates de células adjacentes diferem por 0,5 nm. Um teste local encurtou as pontas dentro de `GCUT` e preservou as formas `GATE − GCUT`, com queda de 627 para zero nessa regra e nessa região. Um teste separado de `GATE.ACTIVE.S.4` reproduziu uma marcação dentro da célula isolada `AO211x2_ASAP7_75t_R`. O GDS da primeira rota usa a biblioteca original.
+O DRC do KLayout sobre o primeiro GDS confirmou 627 marcações em `GATE.S.1` e duas em `GATE.ACTIVE.S.4` antes de atingir o limite separado de 21 GiB. O limite inicial de 9,5 GiB já havia interrompido a primeira tentativa. O primeiro grupo foi reproduzido no canal entre as macros, onde as pontas de gates de células adjacentes diferem por 0,5 nm. Um teste local encurtou as pontas dentro de `GCUT` e preservou as formas `GATE − GCUT`, com queda de 627 para zero nessa regra e nessa região. Um teste separado de `GATE.ACTIVE.S.4` reproduziu uma marcação dentro da célula isolada `AO211x2_ASAP7_75t_R`. O GDS da primeira rota usa a biblioteca original. A checagem completa ficou em aberto e o auditor estrito acusa falha.
+
+O GDSII de referência está disponível compactado. A descompactação gera `6_final.gds`, cujo SHA-256 está no JSON de medições da primeira rota. [Arquivo GDSII](artifacts/asap7/6_final.gds.zst) · [Licença da biblioteca ASAP7](artifacts/asap7/LICENSE-ASAP7-SC.txt)
+
+```bash
+zstd -d benchmarks/vexim-tcu-v4/artifacts/asap7/6_final.gds.zst -o 6_final.gds
+```
 
 ## Projeções de placa de 32 e 64 tiles
 
