@@ -90,8 +90,13 @@ def performance(workloads, period_ps, tile_w, leakage, die_um2):
                               tile_peak_dense_equivalent_tops_per_mm2=peak / (die_um2 * 1e-6))
         workload = work_by_mode[mode]
         if workload in workloads:
+            work = workloads[workload]
+            sustained = work["logical_dense_ops"] / work["cycles"] * clock / 4e12
+            data[mode].update(tile_average_gemm_tops=sustained,
+                              tile_average_gemm_tops_per_w=sustained / tile_w,
+                              tile_average_gemm_tops_per_mm2=sustained / (die_um2 * 1e-6))
             data[mode]["board_model"] = {
-                str(n): budget(workloads[workload], clock, tile_w, leakage, n, die_um2) for n in (32, 64)
+                str(n): budget(work, clock, tile_w, leakage, n, die_um2) for n in (32, 64)
             }
     return data
 
@@ -134,6 +139,7 @@ def collect(output, variant):
         "period_ps": float(period.group(1)) if period else None,
         "power_by_transition_per_clock_cycle": power,
         "predictive_sram_abstract": "fakeram_2048x128",
+        "route_iteration_violations": routing.get("iteration_drc_errors"),
         "synthesis": {k.removeprefix("synth__design__instance__"): v for k, v in synthesis.items()
                       if k.startswith("synth__design__instance__")},
         "global_route_metrics": {k: v for k, v in global_timing.items() if "timing__" in k or "route__" in k},
@@ -167,10 +173,20 @@ def collect(output, variant):
         stopped = re.search(r"memory guard stopped the job at (\d+) KiB aggregate RSS", log.read_text())
         if window and stopped:
             route_memory_stops[window.group(1)] = int(stopped.group(1))
-    finish = output / "tile-finish.log"
+    finish = output / ("tile-finish.log" if variant == "base" else f"tile-{variant}-finish.log")
     memory_peaks = re.findall(r"sampled aggregate RSS peak: (\d+) KiB", finish.read_text()) if finish.is_file() else []
     physical["finish_sampled_rss_peak_kib"] = max(map(int, memory_peaks), default=None)
     physical["detail_router"] = read_json(output / "drt-tool.json")
+    route_log = logs / "5_2_route.log"
+    if route_log.is_file():
+        route_text = route_log.read_text()
+        physical["route_iteration_violations"] = [int(count) for count in re.findall(
+            r"Number of violations = (\d+)", route_text
+        )] or physical["route_iteration_violations"]
+        elapsed = re.search(r"Elapsed time: ([\d:.]+).*Peak memory: (\d+)KB", route_text)
+        if elapsed:
+            physical["route_elapsed"] = elapsed.group(1)
+            physical["route_process_hwm_kib"] = int(elapsed.group(2))
     return {"tile": physical, "mesh": mesh, "performance": model, "global_route_estimates": estimate,
             "detailed_route_stop_rss_kib_by_window": route_memory_stops}
 
@@ -184,7 +200,7 @@ def main():
     data = collect(args.output, args.variant)
     print(json.dumps(data, indent=2))
     tile = data["tile"]
-    if args.require_clean and (not tile["artifact_sha256"]["6_final.gds"] or any(
+    if args.require_clean and (not all(tile["artifact_sha256"].values()) or any(
         tile[field] != 0 for field in ("setup_violations", "hold_violations", "transition_violations",
                                        "router_violations", "klayout_drc_items")
     )):

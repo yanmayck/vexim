@@ -18,6 +18,4 @@ test -s "$results/$base/6_final.spef"
 cp "$bin/../../vexim-tcu-v3/physical/asap7-eco.tcl" "$work/asap7-eco.tcl"
 "$bin/run.sh" "$orfs" "$config" run FLOW_VARIANT="$input" \
     RUN_SCRIPT="$work/asap7-eco.tcl" RUN_LOG_NAME_STEM=asap7-eco TCU_ASAP_SOURCE_VARIANT="$base"
-"$bin/run.sh" "$orfs" "$config" route FLOW_VARIANT="$variant" FLOW_INPUT_VARIANT="$input"
-routed="$results/$variant/5_route"
-"$bin/run.sh" "$orfs" "$config" -o "$routed.odb" -o "$routed.sdc" finish FLOW_VARIANT="$variant"
+"$bin/route.sh" "$orfs" "$config" "$variant" "$input"

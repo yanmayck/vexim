@@ -1,20 +1,49 @@
 {
   "tile": {
     "variant": "base",
-    "die_um2": null,
-    "standard_cells": null,
-    "sram_macros": null,
-    "sta_fmax_hz": null,
-    "setup_slack_ps": null,
-    "hold_slack_ps": null,
-    "setup_violations": null,
-    "hold_violations": null,
-    "transition_violations": null,
-    "router_violations": null,
+    "die_um2": 148000,
+    "standard_cells": 156460,
+    "sram_macros": 4,
+    "sta_fmax_hz": 819904000.0,
+    "setup_slack_ps": 130.346,
+    "hold_slack_ps": 25.5253,
+    "setup_violations": 0,
+    "hold_violations": 0,
+    "transition_violations": 13,
+    "router_violations": 0,
     "klayout_drc_items": null,
-    "period_ps": null,
-    "power_by_transition_per_clock_cycle": {},
+    "period_ps": 1349.9999946056662,
+    "power_by_transition_per_clock_cycle": {
+      "0.05": {
+        "internal_w": 0.0290921796,
+        "switching_w": 0.0111494837,
+        "leakage_w": 0.000531884783,
+        "total_w": 0.0407735482
+      },
+      "0.1": {
+        "internal_w": 0.0332540497,
+        "switching_w": 0.0172791611,
+        "leakage_w": 0.000531884783,
+        "total_w": 0.0510650985
+      },
+      "0.2": {
+        "internal_w": 0.0415750705,
+        "switching_w": 0.0295386724,
+        "leakage_w": 0.000531884783,
+        "total_w": 0.0716456249
+      }
+    },
     "predictive_sram_abstract": "fakeram_2048x128",
+    "route_iteration_violations": [
+      47766,
+      9818,
+      6928,
+      364,
+      43,
+      3,
+      3,
+      0
+    ],
     "synthesis": {
       "count": 131861,
       "area": 59935.8,
@@ -126,11 +155,11 @@
       "globalroute__flow__warnings__type_count": 3
     },
     "artifact_sha256": {
-      "6_final.gds": null,
-      "6_final.def": null,
-      "6_final.spef": null
+      "6_final.gds": "1444fd271e6964a58e63028f960dd4469316f4d9da7b925e3a49daafaa18c3c0",
+      "6_final.def": "227a4e56eee0cbbd944b28f4bc537239a1796b0577f61fbcbbdb8381bf43afb3",
+      "6_final.spef": "fccde4eb3e4e44614ea697125971f6c5a7f60faf63ff06944fac585c195cbe5d"
     },
-    "finish_sampled_rss_peak_kib": null,
+    "finish_sampled_rss_peak_kib": 6755992,
     "detail_router": {
       "source_image": "openroad/orfs@sha256:581c019dc97bfd0a5fe3f71cfbf3f6781c9922c48e0c2e6c341a1c178ec1ef43",
       "original_executable_sha256": "a60f129e24d6537373ce22ce909161acdc7d64243f219bb03467ed6a5493ef6f",
@@ -138,16 +167,241 @@
       "batch_size": 32,
       "threads": 4,
       "strategy": "OpenROAD default, using the saved pin-access checkpoint"
-    }
+    },
+    "route_elapsed": "1:06:06.12",
+    "route_process_hwm_kib": 6727652
   },
   "mesh": {},
-  "performance": {},
+  "performance": {
+    "split-int8": {
+      "tile_average_gemm_tops": 0.025863178145531258,
+      "tile_average_gemm_tops_per_w": 0.5064746550039702,
+      "tile_average_gemm_tops_per_mm2": 0.174751203686022,
+      "board_model": {
+        "32": {
+          "tiles": 32,
+          "tile_die_sum_mm2": 4.736,
+          "fixed_rail_w": {
+            "compute_tiles": 1.634083152,
+            "noc_and_dma_controller": 0.15,
+            "embedded_host": 0.25,
+            "phy_background": 0.25,
+            "lpddr5_background": 0.2
+          },
+          "regulator_efficiency": 0.88,
+          "transfer_energy_pj_per_bit": 20.0,
+          "interface_gb_per_second": 32.0,
+          "byte_boundary": "model GEMM ingress and INT32 egress including padding",
+          "feasible_at_budget": false,
+          "board_limit_w": 2.5,
+          "board_target_w": 2.45,
+          "compute_only_dense_equivalent_tops": 0.8276217006570002,
+          "unthrottled_board_w": 8.641003581818183,
+          "budgeted_gb_per_second": 0.0,
+          "budgeted_board_w": 2.8228217636363637,
+          "budgeted_dense_equivalent_tops": 0.0,
+          "budgeted_dense_equivalent_tops_per_w": 0.0,
+          "fixed_voltage_clock_scaling": {
+            "feasible_at_budget": true,
+            "clock_mhz": 73.46387374159413,
+            "gb_per_second": 7.053784326694226,
+            "board_w": 2.45,
+            "dense_equivalent_tops": 0.08208039943789644,
+            "dense_equivalent_tops_per_w": 0.03350220385220263
+          }
+        },
+        "64": {
+          "tiles": 64,
+          "tile_die_sum_mm2": 9.472,
+          "fixed_rail_w": {
+            "compute_tiles": 3.268166304,
+            "noc_and_dma_controller": 0.15,
+            "embedded_host": 0.25,
+            "phy_background": 0.25,
+            "lpddr5_background": 0.2
+          },
+          "regulator_efficiency": 0.88,
+          "transfer_energy_pj_per_bit": 20.0,
+          "interface_gb_per_second": 32.0,
+          "byte_boundary": "model GEMM ingress and INT32 egress including padding",
+          "feasible_at_budget": false,
+          "board_limit_w": 2.5,
+          "board_target_w": 2.45,
+          "compute_only_dense_equivalent_tops": 1.6552434013140005,
+          "unthrottled_board_w": 10.497916254545455,
+          "budgeted_gb_per_second": 0.0,
+          "budgeted_board_w": 4.679734436363636,
+          "budgeted_dense_equivalent_tops": 0.0,
+          "budgeted_dense_equivalent_tops_per_w": 0.0,
+          "fixed_voltage_clock_scaling": {
+            "feasible_at_budget": true,
+            "clock_mhz": 36.24691055810441,
+            "gb_per_second": 6.960642736732882,
+            "board_w": 2.45,
+            "dense_equivalent_tops": 0.08099657002743717,
+            "dense_equivalent_tops_per_w": 0.03305982450099476
+          }
+        }
+      }
+    },
+    "mx4": {
+      "tile_peak_dense_equivalent_tops": 0.7585185215494089,
+      "tile_peak_dense_equivalent_tops_per_w": 14.853951991288314,
+      "tile_peak_dense_equivalent_tops_per_mm2": 5.125125145604114,
+      "tile_average_gemm_tops": 0.10155896522837274,
+      "tile_average_gemm_tops_per_w": 1.9888136557373473,
+      "tile_average_gemm_tops_per_mm2": 0.6862092245160321,
+      "board_model": {
+        "32": {
+          "tiles": 32,
+          "tile_die_sum_mm2": 4.736,
+          "fixed_rail_w": {
+            "compute_tiles": 1.634083152,
+            "noc_and_dma_controller": 0.15,
+            "embedded_host": 0.25,
+            "phy_background": 0.25,
+            "lpddr5_background": 0.2
+          },
+          "regulator_efficiency": 0.88,
+          "transfer_energy_pj_per_bit": 20.0,
+          "interface_gb_per_second": 32.0,
+          "byte_boundary": "model GEMM ingress and INT32 egress including padding",
+          "feasible_at_budget": false,
+          "board_limit_w": 2.5,
+          "board_target_w": 2.45,
+          "compute_only_dense_equivalent_tops": 3.2498868873079276,
+          "unthrottled_board_w": 8.641003581818183,
+          "budgeted_gb_per_second": 0.0,
+          "budgeted_board_w": 2.8228217636363637,
+          "budgeted_dense_equivalent_tops": 0.0,
+          "budgeted_dense_equivalent_tops_per_w": 0.0,
+          "fixed_voltage_clock_scaling": {
+            "feasible_at_budget": true,
+            "clock_mhz": 64.42761644431859,
+            "gb_per_second": 7.177074728926938,
+            "board_w": 2.45,
+            "dense_equivalent_tops": 0.28266632778543016,
+            "dense_equivalent_tops_per_w": 0.1153740113409919
+          }
+        },
+        "64": {
+          "tiles": 64,
+          "tile_die_sum_mm2": 9.472,
+          "fixed_rail_w": {
+            "compute_tiles": 3.268166304,
+            "noc_and_dma_controller": 0.15,
+            "embedded_host": 0.25,
+            "phy_background": 0.25,
+            "lpddr5_background": 0.2
+          },
+          "regulator_efficiency": 0.88,
+          "transfer_energy_pj_per_bit": 20.0,
+          "interface_gb_per_second": 32.0,
+          "byte_boundary": "model GEMM ingress and INT32 egress including padding",
+          "feasible_at_budget": false,
+          "board_limit_w": 2.5,
+          "board_target_w": 2.45,
+          "compute_only_dense_equivalent_tops": 6.499773774615855,
+          "unthrottled_board_w": 10.497916254545455,
+          "budgeted_gb_per_second": 0.0,
+          "budgeted_board_w": 4.679734436363636,
+          "budgeted_dense_equivalent_tops": 0.0,
+          "budgeted_dense_equivalent_tops_per_w": 0.0,
+          "fixed_voltage_clock_scaling": {
+            "feasible_at_budget": true,
+            "clock_mhz": 31.788441471836794,
+            "gb_per_second": 7.082305152687722,
+            "board_w": 2.45,
+            "dense_equivalent_tops": 0.27893386447508567,
+            "dense_equivalent_tops_per_w": 0.11385055692860639
+          }
+        }
+      }
+    },
+    "mx4-2:4": {
+      "tile_peak_dense_equivalent_tops": 1.5170370430988178,
+      "tile_peak_dense_equivalent_tops_per_w": 29.707903982576628,
+      "tile_peak_dense_equivalent_tops_per_mm2": 10.250250291208229,
+      "tile_average_gemm_tops": 0.10884570712816631,
+      "tile_average_gemm_tops_per_w": 2.1315088059247804,
+      "tile_average_gemm_tops_per_mm2": 0.7354439670822048,
+      "board_model": {
+        "32": {
+          "tiles": 32,
+          "tile_die_sum_mm2": 4.736,
+          "fixed_rail_w": {
+            "compute_tiles": 1.634083152,
+            "noc_and_dma_controller": 0.15,
+            "embedded_host": 0.25,
+            "phy_background": 0.25,
+            "lpddr5_background": 0.2
+          },
+          "regulator_efficiency": 0.88,
+          "transfer_energy_pj_per_bit": 20.0,
+          "interface_gb_per_second": 32.0,
+          "byte_boundary": "model GEMM ingress and INT32 egress including padding",
+          "feasible_at_budget": false,
+          "board_limit_w": 2.5,
+          "board_target_w": 2.45,
+          "compute_only_dense_equivalent_tops": 3.483062628101322,
+          "unthrottled_board_w": 8.641003581818183,
+          "budgeted_gb_per_second": 0.0,
+          "budgeted_board_w": 2.8228217636363637,
+          "budgeted_dense_equivalent_tops": 0.0,
+          "budgeted_dense_equivalent_tops_per_w": 0.0,
+          "fixed_voltage_clock_scaling": {
+            "feasible_at_budget": true,
+            "clock_mhz": 65.04729158532963,
+            "gb_per_second": 7.168619901350049,
+            "board_w": 2.45,
+            "dense_equivalent_tops": 0.3058611157909355,
+            "dense_equivalent_tops_per_w": 0.12484127175140224
+          }
+        },
+        "64": {
+          "tiles": 64,
+          "tile_die_sum_mm2": 9.472,
+          "fixed_rail_w": {
+            "compute_tiles": 3.268166304,
+            "noc_and_dma_controller": 0.15,
+            "embedded_host": 0.25,
+            "phy_background": 0.25,
+            "lpddr5_background": 0.2
+          },
+          "regulator_efficiency": 0.88,
+          "transfer_energy_pj_per_bit": 20.0,
+          "interface_gb_per_second": 32.0,
+          "byte_boundary": "model GEMM ingress and INT32 egress including padding",
+          "feasible_at_budget": false,
+          "board_limit_w": 2.5,
+          "board_target_w": 2.45,
+          "compute_only_dense_equivalent_tops": 6.966125256202644,
+          "unthrottled_board_w": 10.497916254545455,
+          "budgeted_gb_per_second": 0.0,
+          "budgeted_board_w": 4.679734436363636,
+          "budgeted_dense_equivalent_tops": 0.0,
+          "budgeted_dense_equivalent_tops_per_w": 0.0,
+          "fixed_voltage_clock_scaling": {
+            "feasible_at_budget": true,
+            "clock_mhz": 32.094187796762625,
+            "gb_per_second": 7.0739619667555,
+            "board_w": 2.45,
+            "dense_equivalent_tops": 0.3018223772482347,
+            "dense_equivalent_tops_per_w": 0.12319280704009578
+          }
+        }
+      }
+    }
+  },
   "global_route_estimates": {
     "period_ps": 1350.0,
     "tile_power_w": 0.0505604,
     "power_annotation_nonconvergence_warnings": 1,
     "performance": {
       "split-int8": {
+        "tile_average_gemm_tops": 0.025863178042187098,
+        "tile_average_gemm_tops_per_w": 0.5115303289172376,
+        "tile_average_gemm_tops_per_mm2": 0.17475120298775068,
         "board_model": {
           "32": {
             "tiles": 32,
@@ -219,6 +473,9 @@
         "tile_peak_dense_equivalent_tops": 0.7585185185185186,
         "tile_peak_dense_equivalent_tops_per_w": 15.00222542777586,
         "tile_peak_dense_equivalent_tops_per_mm2": 5.125125125125126,
+        "tile_average_gemm_tops": 0.10155896482256314,
+        "tile_average_gemm_tops_per_w": 2.0086661660620395,
+        "tile_average_gemm_tops_per_mm2": 0.6862092217740753,
         "board_model": {
           "32": {
             "tiles": 32,
@@ -290,6 +547,9 @@
         "tile_peak_dense_equivalent_tops": 1.5170370370370372,
         "tile_peak_dense_equivalent_tops_per_w": 30.00445085555172,
         "tile_peak_dense_equivalent_tops_per_mm2": 10.250250250250252,
+        "tile_average_gemm_tops": 0.10884570669324033,
+        "tile_average_gemm_tops_per_w": 2.152785711609092,
+        "tile_average_gemm_tops_per_mm2": 0.7354439641435158,
         "board_model": {
           "32": {
             "tiles": 32,

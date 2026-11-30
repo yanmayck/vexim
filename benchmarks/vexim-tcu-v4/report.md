@@ -37,7 +37,19 @@ O roteamento global de referência fechou com folgas estimadas de +172,98 ps par
 
 Os lotes com 1.024 janelas esgotaram o limite preventivo de RAM na rota detalhada mesmo com janelas de três ou duas células. A rodada seguinte usou a estratégia de roteamento padrão com lotes de 32. O utilitário `tune-drt-batch.py` verifica a assinatura do executável original e aplica a alteração de `RouterConfiguration::BATCHSIZE` em uma cópia. As regras e os verificadores permanecem ativos.
 
-<!-- RESULTADOS_FISICOS -->
+### Primeira rota detalhada
+
+O TritonRoute convergiu de 47.766 para **zero violações de rota** em 1h06min. O processo OpenROAD chegou a 6,42 GiB de RSS e o pico agregado amostrado do fluxo foi **6,44 GiB**. O fluxo exportou o GDSII e extraiu o SPEF. Com o clock propagado e os parasitas extraídos, o OpenSTA mediu **+130,35 ps de setup** e **+25,53 ps de hold** a 1,35 ns. O Fmax estimado foi **819,90 MHz**. A primeira rota deixou 13 violações de transição, com pior folga de −102,68 ps para um limite de 320 ps.
+
+O OpenSTA estimou 40,77, 51,07 e 71,65 mW para atividades vetoriais sintéticas de 0,05, 0,10 e 0,20 transição por ciclo, todas com duty de 50%. O caso de 0,10, usado no modelo, inclui 33,25 mW internos, 17,28 mW de chaveamento e 0,532 mW de leakage. As atividades são uniformes em vez de extraídas de um trace. As estimativas incluem lógica, clock e os modelos Liberty das SRAMs. A confirmação do consumo em silício e do ganho de clock gating por carga exige medições adicionais.
+
+| Modo | Pico calculado (TOPS) | Pico (TOPS/W) | Pico (TOPS/mm²) | GEMM por tile (TOPS) | GEMM por tile (TOPS/W) |
+|---|---:|---:|---:|---:|---:|
+| INT4/E8M0 denso | 0,759 | 14,85 | 5,13 | 0,102 | 1,99 |
+| INT4/E8M0 2:4 | 1,517 | 29,71 | 10,25 | 0,109 | 2,13 |
+| INT8 em duas passagens | — | — | — | 0,026 | 0,51 |
+
+O denominador de área é o die roteado de **0,1480 mm²**. O pico usa 512 produtos INT4 por ciclo e conta uma multiplicação e uma adição como duas operações. Em 2:4, o pico e a taxa de GEMM são expressos em operações densas equivalentes, incluindo os pesos omitidos. A taxa sustentada deriva dos ciclos da malha Verilator divididos por quatro tiles, à mesma frequência de 740,74 MHz usada na estimativa de potência. O ganho da esparsidade no GEMM foi de 7,2%, contando toda a entrada e a saída. [Medições da primeira rota](evidence/v41-physical.json)
 
 ## Projeções de placa de 32 e 64 tiles
 
@@ -47,7 +59,18 @@ O segundo cenário reduz o clock a tensão constante e escala a potência dinâm
 
 O throughput usa o menor limite entre os ciclos simulados, a banda compartilhada e a banda que cabe no orçamento de potência. Dados do GEMM esparso dão 42,67 operações equivalentes densas por byte de entrada e saída. Os 32 GB/s sozinhos limitam essa carga a 1,37 TOPS equivalentes. Mesmo atribuindo 0 W aos tiles, o orçamento desta placa permitiria 8,16 GB/s ou 0,348 TOPS equivalentes. A projeção INT8 imputa os ciclos e as transferências das duas passagens. A precisão do modo 2:4 e os picos comerciais usam convenções diferentes.
 
-<!-- RESULTADOS_PLACA -->
+| Configuração | Precisão | Área dos tiles (mm²) | Placa a 740,74 MHz (W) | Clock a 2,45 W (MHz) | Potência (W) | Vazão (TOPS) | Eficiência (TOPS/W) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| v4.1, 32 tiles | INT4/E8M0 denso | 4,736 | 8,64 | 64,4 | 2,45 | 0,283 | 0,115 |
+| v4.1, 32 tiles | INT4/E8M0 2:4 | 4,736 | 8,64 | 65,0 | 2,45 | 0,306 | 0,125 |
+| v4.1, 32 tiles | INT8 em duas passagens | 4,736 | 8,64 | 73,5 | 2,45 | 0,082 | 0,034 |
+| v4.1, 64 tiles | INT4/E8M0 denso | 9,472 | 10,50 | 31,8 | 2,45 | 0,279 | 0,114 |
+| v4.1, 64 tiles | INT4/E8M0 2:4 | 9,472 | 10,50 | 32,1 | 2,45 | 0,302 | 0,123 |
+| v4.1, 64 tiles | INT8 em duas passagens | 9,472 | 10,50 | 36,2 | 2,45 | 0,081 | 0,033 |
+| Hailo-10H, referência fornecida | INT4 | — | — | — | 2,50 | 40 | 16 |
+| Axelera Metis, referência fornecida | INT8 | — | — | — | 14,27 implícitos | 214 | 15 |
+
+O melhor ponto do modelo de placa foi 32 tiles em 2:4. A configuração de 64 tiles consome mais leakage e dispõe de menos potência para transferências no mesmo orçamento. O resultado de 0,125 TOPS/W fica abaixo das referências comerciais, mesmo usando operações densas equivalentes em 2:4. A potência implícita da linha Metis é `214 ÷ 15`.
 
 As referências comerciais usadas no pedido são de 40 TOPS INT4 a 2,5 W para o Hailo-10H e 214 TOPS INT8 a 15 TOPS/W para o Metis. As áreas dos dies e as condições equivalentes de desempenho sustentado permanecem sem confirmação nessa comparação. A métrica da v4.1 é uma projeção da carga GEMM usada acima, com E/S externa e perdas do regulador. [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
 
