@@ -31,19 +31,45 @@ def physical(build, variant):
     logs, results = orfs / "logs" / scope, orfs / "results" / scope
     final = read_json(logs / "6_report.json")
     power_log = logs / "power.log"
+    global_route_log = logs / "5_1_grt.log"
+    overflows = []
+    if global_route_log.is_file():
+        overflows = re.findall(r"^Total\s+\d+\s+\d+\s+[.\d]+%\s+\d+\s*/\s*\d+\s*/\s*(\d+)",
+                               global_route_log.read_text(), re.M)
+    memory_peaks = {}
+    for stage in ("grt", "finish"):
+        stage_log = build / f"tile-{stage}.log"
+        if stage_log.is_file():
+            peaks = re.findall(r"TCU4 sampled aggregate RSS peak: (\d+) KiB", stage_log.read_text())
+            if peaks:
+                memory_peaks[stage] = max(map(int, peaks))
+    power_by_activity = {}
+    sweep = None
     if final and power_log.is_file() and (results / "6_final.spef").is_file():
         power_text = power_log.read_text()
-        activity_text = power_text.split("TCU_ACTIVITY activity=0.10", 1)[1]
-        power = power_total(activity_text)
+        for activity, activity_text in re.findall(
+            r"TCU_ACTIVITY activity=([.\d]+)(.*?)(?=TCU_ACTIVITY|\Z)", power_text, re.S
+        ):
+            power_by_activity[activity] = power_total(activity_text)
+        power = power_by_activity["0.10"]
         period = float(re.search(r"TCU_OPERATING_POINT period_ps=([.\d]+)", power_text).group(1))
+        confirmed = re.search(r"^TCU_800 setup=([\-+.eE\d]+) hold=([\-+.eE\d]+) slew=(\d+)", power_text, re.M)
+        if confirmed:
+            setup, hold, slew = confirmed.groups()
+            sweep = {"setup_slack_ps": float(setup), "hold_slack_ps": float(hold),
+                     "max_transition_violations": int(slew)}
         metrics, prefix, origin = final, "finish", "extracted SPEF and OpenSTA activity 0.10"
     else:
         metrics = read_json(logs / "5_1_grt.json")
         if not metrics:
             raise ValueError("Run global routing or the extracted tile audit before projecting its power")
         prefix, origin = "globalroute", "estimated global-route parasitics and ORFS default power"
-        power = {name: metrics[f"globalroute__power__{name.removesuffix('_w')}"]
-                 for name in ("total_w", "leakage_w")}
+        power = {
+            "internal_w": metrics["globalroute__power__internal__total"],
+            "switching_w": metrics["globalroute__power__switching__total"],
+            "leakage_w": metrics["globalroute__power__leakage__total"],
+            "total_w": metrics["globalroute__power__total"],
+        }
         sdc = (results / "5_1_grt.sdc").read_text()
         period = float(re.search(r"^create_clock -name clk -period ([.\d]+)", sdc, re.M).group(1))
     return {
@@ -51,6 +77,7 @@ def physical(build, variant):
         "source": origin,
         "period_ps": period,
         "power": power,
+        "power_by_activity": power_by_activity,
         "die_um2": metrics[f"{prefix}__design__die__area"],
         "standard_cells": metrics[f"{prefix}__design__instance__count__stdcell"],
         "macros": metrics[f"{prefix}__design__instance__count__macros"],
@@ -61,6 +88,9 @@ def physical(build, variant):
         "setup_violations": metrics.get(f"{prefix}__timing__drv__setup_violation_count"),
         "hold_violations": metrics.get(f"{prefix}__timing__drv__hold_violation_count"),
         "max_transition_violations": metrics[f"{prefix}__timing__drv__max_slew"],
+        "timing_at_800_mhz": sweep,
+        "global_route_overflow_tracks": int(overflows[-1]) if overflows else None,
+        "memory_peaks_aggregate_rss_kib": memory_peaks,
         "route_violations": read_json(logs / "5_2_route.json").get("detailedroute__route__drc_errors"),
         "artifact_sha256": {name: digest(results / name) for name in ("6_final.gds", "6_final.def", "6_final.spef")},
         "mapped_rtl_source_sha256": hashlib.sha256((build / "asap7/tile/tile_v42.sv").read_bytes()).hexdigest(),
@@ -105,8 +135,15 @@ def project(work, physical_tile, l2, count):
     fed_tops = min(compute_tops, local_roof)
     ext_gb_s = fed_tops * 1e3 / intensity
     external_dynamic = ext_gb_s * LPDDR_W_PER_GB_S
-    fraction = min(1, physical_tile["fmax_hz"] / f0, external_roof / fed_tops,
-                   max(0, (BOARD_W * REGULATOR - fixed) / (tile_dynamic + l2_dynamic + external_dynamic)))
+    clock_limits = {
+        "reference": 1.0,
+        "tile_timing": physical_tile["fmax_hz"] / f0,
+        "lpddr_bandwidth": external_roof / fed_tops,
+        "board_power": max(0, (BOARD_W * REGULATOR - fixed) /
+                           (tile_dynamic + l2_dynamic + external_dynamic)),
+    }
+    limiting_clock_factor = min(clock_limits, key=clock_limits.__getitem__)
+    fraction = clock_limits[limiting_clock_factor]
     rails = {"shared_system_static_w": SYSTEM_STATIC_W, "tile_leakage_w": tile_static,
              "tile_dynamic_w": tile_dynamic * fraction, "l2_static_w": l2["static_w"],
              "l2_dynamic_w": l2_dynamic * fraction, "lpddr_transfer_w": external_dynamic * fraction}
@@ -123,6 +160,7 @@ def project(work, physical_tile, l2, count):
         "nominal_l2_roof_tops": local_roof,
         "lpddr_roof_tops": external_roof,
         "tile_clock_mhz": f0 * fraction / 1e6,
+        "limiting_clock_factor": limiting_clock_factor,
         "lpddr_gb_s": ext_gb_s * fraction,
         "tops": tops, "board_w": board_w, "tops_per_w": tops / board_w,
         "power_rails_w": rails,
@@ -150,7 +188,11 @@ def main():
     baseline = {str(n): budget(reused, 1e12 / old_tile["period_ps"], old_power["total_w"],
                                old_power["leakage_w"], n, old_tile["die_um2"]) for n in (32, 64)}
     board = {mode: {str(n): project(counts, tile, l2, n) for n in (32, 64)} for mode, counts in work.items()}
-    print(json.dumps({"tile": tile, "l2": l2, "board_v42": board, "board_v41_report": baseline}, indent=2))
+    assumptions = {"budget_w": BOARD_W, "regulator_efficiency": REGULATOR,
+                   "shared_system_static_w": SYSTEM_STATIC_W, "lpddr_gb_s": LPDDR_GB_S,
+                   "lpddr_j_per_bit": LPDDR_W_PER_GB_S / 8e9}
+    print(json.dumps({"tile": tile, "l2": l2, "board_assumptions": assumptions,
+                      "board_v42": board, "board_v41_report": baseline}, indent=2))
 
 
 if __name__ == "__main__":
