@@ -1,0 +1,41 @@
+{
+  "tile": {
+    "variant": "base",
+    "die_um2": null,
+    "standard_cells": null,
+    "sram_macros": null,
+    "sta_fmax_hz": null,
+    "setup_slack_ps": null,
+    "hold_slack_ps": null,
+    "setup_violations": null,
+    "hold_violations": null,
+    "transition_violations": null,
+    "router_violations": null,
+    "klayout_drc_items": null,
+    "period_ps": null,
+    "power_by_transition_per_clock_cycle": {},
+    "predictive_sram_abstract": "fakeram_2048x128",
+    "synthesis": {
+      "count": 131861,
+      "area": 59935.8,
+      "count__stdcell": 131857,
+      "area__stdcell": 15620.2,
+      "count__macros": 4,
+      "area__macros": 44315.6,
+      "count__padcells": 0,
+      "area__padcells": 0,
+      "count__cover": 0,
+      "area__cover": 0
+    },
+    "global_route_metrics": {},
+    "artifact_sha256": {
+      "6_final.gds": null,
+      "6_final.def": null,
+      "6_final.spef": null
+    }
+  },
+  "mesh": {},
+  "performance": {},
+  "global_route_estimates": {},
+  "detailed_route_stop_rss_kib_by_window": {}
+}

@@ -5,9 +5,8 @@ use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
-    Int8,
-    Dense,
-    Sparse,
+    Dense = 1,
+    Sparse = 2,
 }
 
 struct Matrix {
@@ -49,7 +48,6 @@ impl Matrix {
         original_k: usize,
         k: usize,
         block: usize,
-        mode: Mode,
         prune: bool,
     ) -> Self {
         let mut values = vec![0; lanes * k];
@@ -71,21 +69,12 @@ impl Matrix {
                 }
             }
             for (index, group) in row.chunks(block).enumerate() {
-                let exponent = if mode == Mode::Int8 {
-                    0
-                } else {
-                    block_exponent(group)
-                };
+                let exponent = block_exponent(group);
                 scales[lane * k.div_ceil(block) + index] = exponent;
-                let limit = if mode == Mode::Int8 {
-                    (-128.0, 127.0)
-                } else {
-                    (-7.0, 7.0)
-                };
                 for (j, &x) in group.iter().enumerate() {
                     values[lane * k + index * block + j] = (x * 2.0_f64.powi(-exponent))
                         .round_ties_even()
-                        .clamp(limit.0, limit.1)
+                        .clamp(-7.0, 7.0)
                         as i8;
                 }
             }
@@ -94,6 +83,40 @@ impl Matrix {
             values,
             scales,
             selectors,
+            k,
+            block,
+        }
+    }
+
+    // A = 16 * hi + centered_lo + 8. Each K block expands into two
+    // blocks so the same dense dot engine can apply 2^4 to the high digit.
+    fn split(input: &[f64], lanes: usize, original_k: usize, weights_high: Option<bool>) -> Self {
+        let block = 16;
+        let k = 2 * original_k.next_multiple_of(block);
+        let block_count = k / block;
+        let mut values = vec![0; lanes * k];
+        let mut scales = vec![0; lanes * block_count];
+        for lane in 0..lanes {
+            for pos in 0..original_k {
+                let x = input[lane * original_k + pos] as i8;
+                let lo = (x & 15) - 8;
+                let hi = x >> 4;
+                let low_address = lane * k + (pos / block) * 2 * block + pos % block;
+                if let Some(high) = weights_high {
+                    let digit = if high { hi } else { lo };
+                    values[low_address] = digit;
+                    values[low_address + block] = digit;
+                } else {
+                    values[low_address] = lo;
+                    values[low_address + block] = hi;
+                    scales[lane * block_count + 2 * (pos / block) + 1] = 4;
+                }
+            }
+        }
+        Self {
+            values,
+            scales,
+            selectors: Vec::new(),
             k,
             block,
         }
@@ -167,16 +190,6 @@ fn stream(matrix: &Matrix, lane0: usize, mode: Mode, weights: bool) -> Vec<Beat>
     let lanes = |f: &dyn Fn(usize) -> u8| std::array::from_fn(|lane| f(lane0 + lane));
     let k = matrix.k;
     match mode {
-        Mode::Int8 => {
-            for i in 0..k {
-                let (bank, addr) = if weights {
-                    (2, i)
-                } else {
-                    ((i % 2) as u8, i / 2)
-                };
-                push(bank, addr, lanes(&|lane| matrix.value(lane, i) as u8));
-            }
-        }
         Mode::Dense => {
             for i in 0..k / 2 {
                 let (bank, addr) = if weights {
@@ -230,14 +243,12 @@ fn stream(matrix: &Matrix, lane0: usize, mode: Mode, weights: bool) -> Vec<Beat>
             }
         }
     }
-    if mode != Mode::Int8 {
-        for index in 0..k / matrix.block {
-            push(
-                if weights { 3 } else { 0 },
-                1024 + index,
-                lanes(&|lane| (matrix.scale(lane, index) + 127) as u8),
-            );
-        }
+    for index in 0..k / matrix.block {
+        push(
+            if weights { 3 } else { 0 },
+            1024 + index,
+            lanes(&|lane| (matrix.scale(lane, index) + 127) as u8),
+        );
     }
     beats
 }
@@ -268,7 +279,9 @@ fn word(out: &mut impl Write, value: u32) -> io::Result<()> {
 
 fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let [m, n, k, mode, block, format, a_path, b_path, output] = args else {
-        return Err("usage: vexim-nn M N K int8|mx4|mx4-2:4 16|32 i8|f32 A B OUTPUT".into());
+        return Err(
+            "usage: vexim-nn M N K int8-lo|int8-hi|mx4|mx4-2:4 16 i8|f32 A B OUTPUT".into(),
+        );
     };
     let (m, n, original_k, block) = (
         m.parse::<usize>()?,
@@ -279,20 +292,22 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     if !(1..=4096).contains(&m)
         || !(1..=4096).contains(&n)
         || !(1..=2048).contains(&original_k)
-        || !matches!(block, 16 | 32)
+        || block != 16
     {
-        return Err("M/N must be 1..4096, K 1..2048, block 16 or 32".into());
+        return Err("M/N must be 1..4096, K 1..2048, block 16".into());
+    }
+    let split = match mode.as_str() {
+        "int8-lo" => Some(false),
+        "int8-hi" => Some(true),
+        _ => None,
+    };
+    if split.is_some() && (original_k > 1024 || format != "i8") {
+        return Err("each split INT8 pass expects i8 input and K 1..1024".into());
     }
     let mode = match mode.as_str() {
-        "int8" => Mode::Int8,
-        "mx4" => Mode::Dense,
+        "int8-lo" | "int8-hi" | "mx4" => Mode::Dense,
         "mx4-2:4" => Mode::Sparse,
         _ => return Err("unknown execution mode".into()),
-    };
-    let k = if mode == Mode::Int8 {
-        original_k
-    } else {
-        original_k.div_ceil(block) * block
     };
     let a_input = read_input(a_path, format, m * original_k)?;
     let b_input = read_input(b_path, format, original_k * n)?;
@@ -302,20 +317,23 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             transposed[y * original_k + x] = b_input[x * n + y];
         }
     }
-    let a = Matrix::quantize(&a_input, m, original_k, k, block, mode, false);
-    let b = Matrix::quantize(
-        &transposed,
-        n,
-        original_k,
-        k,
-        block,
-        mode,
-        mode == Mode::Sparse,
-    );
+    let (a, b) = if let Some(high) = split {
+        (
+            Matrix::split(&a_input, m, original_k, None),
+            Matrix::split(&transposed, n, original_k, Some(high)),
+        )
+    } else {
+        let k = original_k.next_multiple_of(block);
+        (
+            Matrix::quantize(&a_input, m, original_k, k, block, false),
+            Matrix::quantize(&transposed, n, original_k, k, block, mode == Mode::Sparse),
+        )
+    };
+    let k = a.k;
     let (a_lo, a_hi) = a.scale_range();
     let (b_lo, b_hi) = b.scale_range();
     let capacity_bits = (k * 64).next_power_of_two().ilog2() as i32;
-    let base = if mode == Mode::Int8 {
+    let base = if split.is_some() {
         0
     } else {
         (a_lo + b_lo).max(a_hi + b_hi + capacity_bits - 29)

@@ -15,8 +15,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--orfs", type=Path, required=True)
-    parser.add_argument("--period-ps", type=int, default=1800)
-    parser.add_argument("--cts-period-ps", type=int, default=4400)
+    parser.add_argument("--period-ps", type=int, default=1350)
+    parser.add_argument("--cts-period-ps", type=int, default=1350)
     args = parser.parse_args()
     if args.period_ps <= 0 or args.cts_period_ps <= 0:
         parser.error("clock periods must be positive")
@@ -61,7 +61,7 @@ def main():
             # still far apart. Detailed resizing and GRT repair remain enabled.
             cts = output / "cts-clock.tcl"
             cts.write_text(clock_constraint(args.cts_period_ps))
-            config.update(DIE_AREA="0 0 480 420", CORE_AREA="5 5 475 415", PLACE_DENSITY="0.45",
+            config.update(DIE_AREA="0 0 400 370", CORE_AREA="5 5 395 365", PLACE_DENSITY="0.45",
                           GPL_TIMING_DRIVEN=0, PRE_CTS_TCL=cts)
         else:
             # Map the NoC independently and link the actual mapped tile four times.

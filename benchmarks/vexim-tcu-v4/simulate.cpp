@@ -65,7 +65,7 @@ struct Simulation {
                 Beat beat{};
                 beat.address = read_word(commands, 2);
                 beat.bank = read_word(commands, 1);
-                if (beat.address >= 2048 || beat.bank / 2 != lane / 2)
+                if (beat.address >= 1152 || beat.bank / 2 != lane / 2)
                     throw std::runtime_error("invalid SRAM destination");
                 for (auto& word : beat.words) word = read_word(commands);
                 streams[lane].push_back(beat);
@@ -144,7 +144,7 @@ int main(int argc, char** argv) {
         int32_t base = int32_t(read_word(commands));
         unsigned frames = read_word(commands);
         if (!m || m > 4096 || !n || n > 4096 || !k || padded_k < k || padded_k > 2048 ||
-            mode > 2 || (block != 16 && block != 32) || base < -512 || base > 511 ||
+            (mode != 1 && mode != 2) || block != 16 || padded_k % 16 != 0 || base < -512 || base > 511 ||
             frames != ((m + 31) / 32) * ((n + 31) / 32))
             throw std::runtime_error("invalid VXM4 dimensions");
         Simulation sim;

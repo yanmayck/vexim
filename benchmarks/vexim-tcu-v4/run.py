@@ -68,6 +68,29 @@ class Runner:
         self.simulator = simulator
 
     def matmul(self, name, a, b, mode, block):
+        if mode == "int8":
+            if a.dtype != np.int8 or b.dtype != np.int8:
+                raise ValueError("split INT8 expects signed byte inputs")
+            shape = [a.shape[0], b.shape[1], a.shape[1]]
+            result = np.zeros(shape[:2], dtype=np.float64)
+            passes = []
+            for start in range(0, shape[2], 1024):
+                aa, bb = a[:, start:start + 1024], b[start:start + 1024]
+                lo, lo_counts = self.matmul(f"{name}/k{start}-lo", aa, bb, "int8-lo", 16)
+                hi, hi_counts = self.matmul(f"{name}/k{start}-hi", aa, bb, "int8-hi", 16)
+                correction = 8 * (aa.sum(1, keepdims=True) + bb.sum(0, keepdims=True)) - 64 * aa.shape[1]
+                result += lo + 16 * hi + correction
+                passes.extend((lo_counts, hi_counts))
+            fields = ("cycles", "dma_read_bytes", "dma_write_bytes", "multicast_bytes", "scale_bytes",
+                      "core_issue_cycles", "enabled_row_cycles", "compared_outputs")
+            counts = {key: sum(p[key] for p in passes) for key in fields}
+            counts.update(shape=shape, rtl_submissions=len(passes), logical_dense_ops=2 * int(np.prod(shape)))
+            counts["dense_ops_per_cycle"] = counts["logical_dense_ops"] / counts["cycles"]
+            counts["dense_ops_per_dma_byte"] = counts["logical_dense_ops"] / (
+                counts["dma_read_bytes"] + counts["dma_write_bytes"])
+            result.astype("<i4").tofile(self.root / name / "combined.i32")
+            (self.root / name / "counters.json").write_text(json.dumps(counts, indent=2) + "\n")
+            return result, counts
         root = self.root / name
         root.mkdir(parents=True, exist_ok=True)
         a = np.asarray(a, dtype=np.int8 if a.dtype == np.int8 else "<f4")
@@ -158,9 +181,10 @@ def stress(runner):
         reference = a @ weights
         answer[scale] = {f"int{bits}": metrics(reference, ordinary(a, weights, (1 << (bits - 1)) - 1))
                          for bits in (4, 8)}
-        for mode, block in (("mx4", 16), ("mx4", 32), ("mx4-2:4", 32)):
+        for mode, block in (("mx4", 16), ("mx4-2:4", 16)):
             output, counts = runner.matmul(f"outliers/{scale}/{mode}-{block}", a, weights, mode, block)
             answer[scale][f"{mode}-{block}"] = metrics(reference, output) | counts
+    assert answer[30]["mx4-16"]["mse"] < answer[30]["int4"]["mse"]
     return answer
 
 
@@ -171,26 +195,26 @@ def checks(runner):
     b = rng.integers(-128, 128, (65, 19), dtype=np.int8)
     a[0, :4] = [-128, 127, -128, 127]
     b[:4, 0] = [-128, 127, 127, -128]
-    actual, baseline = runner.matmul("checks/int8-tail", a, b, "int8", 32)
+    actual, baseline = runner.matmul("checks/int8-tail", a, b, "int8", 16)
     np.testing.assert_array_equal(actual, a.astype(np.int32) @ b.astype(np.int32))
 
     pruned = b.copy()
     for start in range(0, len(pruned), 4):
         pruned[start + 1:start + 3] = 0
-    dense, dense_counts = runner.matmul("checks/same-weights-dense", a, pruned, "mx4", 32)
-    sparse, sparse_counts = runner.matmul("checks/same-weights-sparse", a, pruned, "mx4-2:4", 32)
+    dense, dense_counts = runner.matmul("checks/same-weights-dense", a, pruned, "mx4", 16)
+    sparse, sparse_counts = runner.matmul("checks/same-weights-sparse", a, pruned, "mx4-2:4", 16)
     np.testing.assert_array_equal(dense, sparse)
-    zero, zero_counts = runner.matmul("checks/zero-a", np.zeros_like(a), b, "mx4", 32)
-    assert not np.count_nonzero(zero) and zero_counts["enabled_row_cycles"] == 3 * 64
+    zero, zero_counts = runner.matmul("checks/zero-a", np.zeros_like(a), b, "mx4", 16)
+    assert not np.count_nonzero(zero) and zero_counts["enabled_row_cycles"] == 5 * 64
 
     # Same retained weights, full 2x2 utilization and sufficient K to expose
     # actual payload and fold costs. Exact v2/v3 benchmark shape.
     a = rng.integers(-96, 97, (64, 256), dtype=np.int8)
     b = rng.integers(-63, 64, (256, 64), dtype=np.int8)
     b[1::4] = b[2::4] = 0
-    _, tiled_int8 = runner.matmul("checks/gemm64-int8", a, b, "int8", 32)
-    dense, tiled_dense = runner.matmul("checks/gemm64-mx4", a, b, "mx4", 32)
-    sparse, tiled_sparse = runner.matmul("checks/gemm64-sparse", a, b, "mx4-2:4", 32)
+    _, tiled_int8 = runner.matmul("checks/gemm64-int8", a, b, "int8", 16)
+    dense, tiled_dense = runner.matmul("checks/gemm64-mx4", a, b, "mx4", 16)
+    sparse, tiled_sparse = runner.matmul("checks/gemm64-sparse", a, b, "mx4-2:4", 16)
     np.testing.assert_array_equal(dense, sparse)
 
     # Exercise the highest SRAM addresses, the last E8M0 scale and K padding.
@@ -200,9 +224,14 @@ def checks(runner):
     long_dense, max_depth = runner.matmul("checks/max-depth-dense", long_a, long_b, "mx4", 16)
     long_sparse, _ = runner.matmul("checks/max-depth-sparse", long_a, long_b, "mx4-2:4", 16)
     np.testing.assert_array_equal(long_dense, long_sparse)
+    # Force positive and negative alignment shifts across multiple blocks.
+    exponents = np.repeat([-35, -5, 0, 8, 24], 16)
+    separated = np.ldexp(rng.uniform(-1, 1, (3, 80)), exponents).astype(np.float32)
+    mixed_weights = rng.uniform(-1, 1, (80, 7)).astype(np.float32)
+    _, shifts = runner.matmul("checks/shift-range", separated, mixed_weights, "mx4", 16)
     return {"int8_tail": baseline, "matched_dense": dense_counts, "matched_sparse": sparse_counts,
             "zero": zero_counts, "gemm64_int8": tiled_int8, "gemm64_dense": tiled_dense,
-            "gemm64_sparse": tiled_sparse, "max_depth": max_depth}
+            "gemm64_sparse": tiled_sparse, "max_depth": max_depth, "shift_range": shifts}
 
 
 def build(root, image):
@@ -249,8 +278,8 @@ def main():
     suite["digits_onnx_sha256"] = hashlib.sha256(onnx_path.read_bytes()).hexdigest()
     suite["digits"] = {"onnx_reference": {"hits": int(np.count_nonzero(gold.argmax(1) == labels)),
                                           "samples": len(labels)}}
-    digit_modes = (("int8-32", "int8", 32), ("int4-32", "int4", 32),
-                   ("mx4-16", "mx4", 16), ("mx4-32", "mx4", 32), ("mx4-2:4-32", "mx4-2:4", 32),
+    digit_modes = (("split-int8", "int8", 16), ("int4", "int4", 16),
+                   ("mx4-16", "mx4", 16), ("mx4-2:4-16", "mx4-2:4", 16),
                    ("int8-hidden", {"logits": "mx4"}, 16), ("int8-logits", {"hidden": "mx4"}, 16))
     for name, mode, block in digit_modes:
         logits, counts = runner.graph(f"digits/{name}", root / "digits/import/model.graph", mode, block)
@@ -263,9 +292,9 @@ def main():
 
     subprocess.run([sys.executable, V3 / "demo.py", root / "transformer/graph"], check=True)
     graph = root / "transformer/graph/transformer.graph"
-    reference, _ = runner.graph("transformer/cpu", graph, "cpu", 32)
+    reference, _ = runner.graph("transformer/cpu", graph, "cpu", 16)
     suite["transformer"] = {}
-    for mode, block in (("int8", 32), ("int4", 32), ("mx4", 16), ("mx4", 32), ("mx4-2:4", 32)):
+    for mode, block in (("int8", 16), ("int4", 16), ("mx4", 16), ("mx4-2:4", 16)):
         name = f"{mode}-{block}"
         output, counts = runner.graph(f"transformer/{name}", graph, mode, block)
         if mode == "int8":

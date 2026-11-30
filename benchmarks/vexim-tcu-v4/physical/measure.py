@@ -1,4 +1,4 @@
-"""Collect physical evidence and model a four-tile LPDDR5 endpoint."""
+"""Collect physical evidence and project 32/64 INT4 tiles sharing LPDDR5."""
 import argparse
 import hashlib
 import json
@@ -17,12 +17,12 @@ def digest(file):
         return hashlib.file_digest(data, "sha256").hexdigest()
 
 
-def budget(work, clock_hz, core_power):
+def budget(work, clock_hz, core_power, tile_count, tile_area_um2):
     # Board-rail power. Host allowance includes orchestration and host ops.
     # DRAM background is separate from its transfer energy. The transfer
     # energy includes both LPDDR5 data interfaces and DRAM dynamic energy.
     rails_fixed = {
-        "compute_tiles": 4 * core_power,
+        "compute_tiles": tile_count * core_power,
         "noc_and_dma_controller": 0.15,
         "embedded_host": 0.25,
         "phy_background": 0.25,
@@ -36,7 +36,8 @@ def budget(work, clock_hz, core_power):
     operations = work["logical_dense_ops"]
     payload = work["dma_read_bytes"] + work["dma_write_bytes"]
     intensity = operations / payload
-    compute_seconds = cycles / clock_hz
+    # Scale the measured 2x2 groups while keeping one board memory channel.
+    compute_seconds = cycles / (clock_hz * (tile_count // 4))
     # The measured submission schedule already includes local DMA cycles.
     # A slower external link can further stall the schedule.
     unconstrained_bw = min(interface_bytes_per_sec, payload / compute_seconds)
@@ -47,6 +48,7 @@ def budget(work, clock_hz, core_power):
     board_power = (fixed + bw * 8 * energy_per_bit) / regulator_efficiency
     tops = intensity * bw / 1e12
     return {
+        "tiles": tile_count, "tile_die_sum_mm2": tile_count * tile_area_um2 * 1e-6,
         "fixed_rail_w": rails_fixed, "regulator_efficiency": regulator_efficiency,
         "transfer_energy_pj_per_bit": energy_per_bit * 1e12, "interface_gb_per_second": interface_bytes_per_sec / 1e9,
         "byte_boundary": "model GEMM ingress and INT32 egress including padding",
@@ -60,18 +62,20 @@ def budget(work, clock_hz, core_power):
 
 def performance(workloads, period_ps, tile_w, die_um2):
     clock = 1e12 / period_ps
-    work_by_mode = {"int8": "gemm64_int8", "mx4": "gemm64_dense", "mx4-2:4": "gemm64_sparse"}
+    work_by_mode = {"split-int8": "gemm64_int8", "mx4": "gemm64_dense", "mx4-2:4": "gemm64_sparse"}
     data = {}
-    for mode, ops_per_cycle in (("int8", 512), ("mx4", 1024), ("mx4-2:4", 2048)):
-        peak = ops_per_cycle * clock / 1e12
-        data[mode] = {
-            "tile_peak_dense_equivalent_tops": peak,
-            "tile_peak_dense_equivalent_tops_per_w": peak / tile_w,
-            "tile_peak_dense_equivalent_tops_per_mm2": peak / (die_um2 * 1e-6),
-        }
+    for mode, ops_per_cycle in (("split-int8", None), ("mx4", 1024), ("mx4-2:4", 2048)):
+        data[mode] = {}
+        if ops_per_cycle:
+            peak = ops_per_cycle * clock / 1e12
+            data[mode].update(tile_peak_dense_equivalent_tops=peak,
+                              tile_peak_dense_equivalent_tops_per_w=peak / tile_w,
+                              tile_peak_dense_equivalent_tops_per_mm2=peak / (die_um2 * 1e-6))
         workload = work_by_mode[mode]
         if workload in workloads:
-            data[mode]["board_model"] = budget(workloads[workload], clock, tile_w)
+            data[mode]["board_model"] = {
+                str(n): budget(workloads[workload], clock, tile_w, n, die_um2) for n in (32, 64)
+            }
     return data
 
 
