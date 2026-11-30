@@ -29,7 +29,7 @@ No GEMM 64 × 64 × 256 com os mesmos pesos podados, os modos denso e 2:4 produz
 
 ## Resultado físico do tile ASAP7
 
-A meta do fluxo é 1,35 ns, ou 740,74 MHz. A v4 anterior testou 4,4 ns após um caminho de setup estimado em 3,74 ns. A comparação usa o tempo de clock e a potência extraída no mesmo ponto. O ASAP7 é preditivo. As SRAMs possuem LEF e Liberty e estão representadas por contornos vazios no GDS.
+A meta do fluxo é 1,35 ns, ou 740,74 MHz. A v4 anterior testou 4,4 ns após um caminho de setup estimado em 3,74 ns. A comparação usa o clock e a potência extraída no mesmo ponto. A biblioteca lógica ASAP7 é preditiva e usa RVT, canto FF, 0,77 V e 0 °C. A biblioteca FakeRAM declara 0,70 V e 25 °C. As SRAMs possuem LEF e Liberty e estão representadas por contornos vazios no GDS.
 
 A síntese do tile caiu de 308.079 para 131.857 células padrão, uma redução de 57,2%. A área de lógica mapeada caiu de 0,03509 para 0,01562 mm². Com as quatro macros de SRAM, o total caiu de 0,07941 para 0,05994 mm². A estimativa de área de die do floorplan é 0,1480 mm².
 
@@ -39,7 +39,7 @@ Os lotes com 1.024 janelas esgotaram o limite preventivo de RAM na rota detalhad
 
 ### Primeira rota detalhada
 
-O TritonRoute convergiu de 47.766 para **zero violações de rota** em 1h06min. O processo OpenROAD chegou a 6,42 GiB de RSS e o pico agregado amostrado do fluxo foi **6,44 GiB**. O fluxo exportou o GDSII e extraiu o SPEF. Com o clock propagado e os parasitas extraídos, o OpenSTA mediu **+130,35 ps de setup** e **+25,53 ps de hold** a 1,35 ns. O Fmax estimado foi **819,90 MHz**. A primeira rota deixou 13 violações de transição, com pior folga de −102,68 ps para um limite de 320 ps.
+O TritonRoute convergiu de 47.766 para **zero violações de rota** em 1h06min. O processo OpenROAD chegou a 6,42 GiB de RSS e o pico agregado amostrado do fluxo foi **6,44 GiB**. O fluxo exportou o GDSII com 156.460 células padrão e quatro macros de SRAM e extraiu o SPEF. Com o clock propagado e os parasitas extraídos, o OpenSTA mediu **+130,35 ps de setup** e **+25,53 ps de hold** a 1,35 ns. O Fmax estimado foi **819,90 MHz**. A rechecagem a **800 MHz**, com atrasos de E/S de 125 ps, deu +40,35 ps de setup e +15,53 ps de hold. A primeira rota deixou 13 violações de transição, com pior folga de −102,68 ps para um limite de 320 ps.
 
 O OpenSTA estimou 40,77, 51,07 e 71,65 mW para atividades vetoriais sintéticas de 0,05, 0,10 e 0,20 transição por ciclo, todas com duty de 50%. O caso de 0,10, usado no modelo, inclui 33,25 mW internos, 17,28 mW de chaveamento e 0,532 mW de leakage. As atividades são uniformes em vez de extraídas de um trace. As estimativas incluem lógica, clock e os modelos Liberty das SRAMs. A confirmação do consumo em silício e do ganho de clock gating por carga exige medições adicionais.
 
@@ -50,6 +50,12 @@ O OpenSTA estimou 40,77, 51,07 e 71,65 mW para atividades vetoriais sintéticas 
 | INT8 em duas passagens | — | — | — | 0,026 | 0,51 |
 
 O denominador de área é o die roteado de **0,1480 mm²**. O pico usa 512 produtos INT4 por ciclo e conta uma multiplicação e uma adição como duas operações. Em 2:4, o pico e a taxa de GEMM são expressos em operações densas equivalentes, incluindo os pesos omitidos. A taxa sustentada deriva dos ciclos da malha Verilator divididos por quatro tiles, à mesma frequência de 740,74 MHz usada na estimativa de potência. O ganho da esparsidade no GEMM foi de 7,2%, contando toda a entrada e a saída. [Medições da primeira rota](evidence/v41-physical.json)
+
+### Reparo pós-rota e auditoria independente
+
+O primeiro `repair_design` com o SPEF de referência inseriu 38 buffers. `repair_timing` confirmou setup e hold antes da nova rota. O segundo TritonRoute zerou as marcações de rota em 34min e teve pico de processo de 6,72 GiB. Com o novo SPEF, o OpenSTA confirmou setup de +130,30 ps e hold de +25,77 ps, mas as violações de transição subiram de 13 para 28. A estimativa a 0,10 transição por ciclo foi 51,07 mW. A primeira rota permaneceu como referência do modelo de placa. [Medições do reparo automático](evidence/v41-eco-physical.json)
+
+O DRC do KLayout sobre o primeiro GDS já confirmou 627 marcações em `GATE.S.1` e duas em `GATE.ACTIVE.S.4`. O primeiro grupo foi reproduzido no canal entre as macros, onde as pontas de gates de células adjacentes diferem por 0,5 nm. Um teste local encurtou as pontas dentro de `GCUT` e preservou as formas `GATE − GCUT`, com queda de 627 para zero nessa regra e nessa região. Um teste separado de `GATE.ACTIVE.S.4` reproduziu uma marcação dentro da célula isolada `AO211x2_ASAP7_75t_R`. O GDS da primeira rota usa a biblioteca original.
 
 ## Projeções de placa de 32 e 64 tiles
 
@@ -97,10 +103,13 @@ cid=$(docker create --entrypoint /bin/true "$ORFS_IMAGE")
 docker cp "$cid:/OpenROAD-flow-scripts/tools/install/OpenROAD/bin/openroad" "$build/openroad-stock"
 docker rm "$cid"
 python3 "$bench/physical/tune-drt-batch.py" "$build/openroad-stock" "$build/openroad-batch32"
-ORFS_OPENROAD_BIN="$build/openroad-batch32" TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4 \
-  "$bench/physical/route.sh" "$orfs" "$tile/config.mk"
+export ORFS_OPENROAD_BIN="$build/openroad-batch32" TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4
+"$bench/physical/route.sh" "$orfs" "$tile/config.mk"
+export TCU4_KLAYOUT_RSS_KIB=22020096 TCU4_KLAYOUT_VIRTUAL_KIB=29360128
 "$bench/physical/audit.sh" "$orfs" "$tile/config.mk"
-python3 "$bench/physical/measure.py" "$build" --require-clean
+"$bench/physical/eco.sh" "$orfs" "$tile/config.mk"
+"$bench/physical/audit.sh" "$orfs" "$tile/config.mk" eco
+python3 "$bench/physical/measure.py" "$build" --variant eco --require-clean
 ```
 
-O benchmark deixa os arquivos `VXM4`, saídas RTL e contadores por operação. A ferramenta `vexim-nn` usa `mx4`, `mx4-2:4`, `int8-lo` e `int8-hi` para empacotar o modo de execução. A medição física registra o SHA-256 do GDS, DEF e SPEF e distingue DRC do roteador e DRC independente. O limite de RSS agregado é 9,5 GiB, com amostras a cada 250 ms. O espaço de endereço virtual tem limite separado de 16 GiB por causa das reservas do alocador. [Configuração ASAP7 no ORFS](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/tree/8ba54e723175036fbe1a3541c7a1141cfc4f83b9/flow/platforms/asap7)
+O benchmark deixa os arquivos `VXM4`, saídas RTL e contadores por operação. A ferramenta `vexim-nn` usa `mx4`, `mx4-2:4`, `int8-lo` e `int8-hi` para empacotar o modo de execução. A medição física registra o SHA-256 do GDS, DEF e SPEF e distingue DRC do roteador e DRC independente. O roteamento mantém o limite de RSS agregado de 9,5 GiB, amostrado a cada 250 ms, e um limite de espaço de endereço virtual de 16 GiB. O DRC independente do KLayout usa o deck original ASAP7 com dois workers. Seus limites de memória são configuráveis em separado. [Configuração ASAP7 no ORFS](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/tree/8ba54e723175036fbe1a3541c7a1141cfc4f83b9/flow/platforms/asap7)

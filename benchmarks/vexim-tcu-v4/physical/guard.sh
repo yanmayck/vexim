@@ -2,14 +2,22 @@
 # This script runs inside the container. Host docker top can be unavailable
 # in runtimes without a Docker cgroup driver.
 set -euo pipefail
-# tcmalloc reserves 1 GiB aligned virtual ranges even when most pages are
-# untouched. Limit address space separately from resident RAM below.
-ulimit -v 16777216
 export PATH="/OpenROAD-flow-scripts/tools/install/OpenROAD/bin:/OpenROAD-flow-scripts/tools/install/yosys/bin:$PATH"
 
 orfs=$1
 config=$2
 shift 2
+rss_limit=9961472
+virtual_limit=16777216
+for arg in "$@"; do
+    if [[ $arg == drc ]]; then
+        rss_limit=${TCU4_KLAYOUT_RSS_KIB:-$rss_limit}
+        virtual_limit=${TCU4_KLAYOUT_VIRTUAL_KIB:-$virtual_limit}
+    fi
+done
+[[ $rss_limit =~ ^[1-9][0-9]*$ && $virtual_limit =~ ^[1-9][0-9]*$ ]]
+# tcmalloc can reserve virtual ranges without committing resident pages.
+ulimit -v "$virtual_limit"
 setsid make -f "$orfs/flow/Makefile" DESIGN_CONFIG="$config" WORK_HOME="$PWD/orfs" \
     NUM_CORES="$ORFS_THREADS" OPENROAD_EXE="$(command -v openroad)" YOSYS_EXE="$(command -v yosys)" "$@" &
 job=$!
@@ -21,7 +29,7 @@ while kill -0 "$job" 2>/dev/null; do
     if (( rss > peak )); then
         peak=$rss
     fi
-    if (( rss > 9961472 )); then
+    if (( rss > rss_limit )); then
         echo "TCU4 memory guard stopped the job at ${rss} KiB aggregate RSS" >&2
         kill -TERM -- "-$job" 2>/dev/null || true
         sleep 1

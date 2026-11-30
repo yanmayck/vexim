@@ -12,7 +12,18 @@
     "transition_violations": 13,
     "router_violations": 0,
     "klayout_drc_items": null,
+    "klayout_drc_check_progress": {
+      "checks_logged": 43,
+      "last_check": "ACTIVE.AUX.3",
+      "items_so_far": 629
+    },
+    "klayout_process_hwm_kib": null,
     "period_ps": 1349.9999946056662,
+    "timing_at_800_mhz": {
+      "setup_slack_ps": 40.345615898393774,
+      "hold_slack_ps": 15.525303327243009,
+      "transition_violations": 13
+    },
     "power_by_transition_per_clock_cycle": {
       "0.05": {
         "internal_w": 0.0290921796,

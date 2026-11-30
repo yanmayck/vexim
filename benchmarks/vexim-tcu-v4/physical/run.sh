@@ -18,5 +18,6 @@ if [[ -n ${ORFS_OPENROAD_BIN:-} ]]; then
 fi
 exec docker run --rm --name "tcu4-$BASHPID" --user "$(id -u):$(id -g)" \
     -e HOME=/tmp -e ORFS_THREADS="${ORFS_THREADS:-2}" -e QT_QPA_PLATFORM=offscreen \
+    -e TCU4_KLAYOUT_RSS_KIB -e TCU4_KLAYOUT_VIRTUAL_KIB \
     "${mounts[@]}" -w "$work" --entrypoint bash "${ORFS_IMAGE:-openroad/orfs:latest}" \
     /tcu4-runner/guard.sh "$orfs" "$config" "$@"

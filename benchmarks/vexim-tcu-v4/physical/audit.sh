@@ -13,7 +13,7 @@ variant=${3:-base}
 gds="$work/orfs/results/asap7/vexim_tcu_v4_tile/$variant/6_final.gds"
 test -s "$gds"
 cp "$bin/power.tcl" "$work/"
-cp "$bin/../../vexim-tcu-asic-v2/asic-flow/klayout-low-memory.py" "$work/klayout-drc-bounded.py"
+cp "$bin/klayout-drc.py" "$work/klayout-drc-bounded.py"
 "$bin/run.sh" "$orfs" "$config" run FLOW_VARIANT="$variant" \
     RUN_SCRIPT="$work/power.tcl" RUN_LOG_NAME_STEM=power
 "$bin/run.sh" "$orfs" "$config" -o "$gds" drc FLOW_VARIANT="$variant" \

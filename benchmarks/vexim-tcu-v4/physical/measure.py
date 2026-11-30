@@ -113,9 +113,15 @@ def collect(output, variant):
     drc = logs / "6_drc.log"
     drc_text = drc.read_text() if drc.is_file() else ""
     independent = re.findall(r"Total violations:\s+(\d+)", drc_text)
+    drc_checks = re.findall(r"TCU_DRC_CHECK (\S+) cumulative_items=(\d+)", drc_text)
+    drc_hwm = re.search(r"Peak memory: (\d+)KB", drc_text)
     power_log = logs / "power.log"
     power_text = power_log.read_text() if power_log.is_file() else ""
     period = re.search(r"TCU_OPERATING_POINT period_ps=([.\d]+)", power_text)
+    sweep_log = logs / "sta-800.log"
+    sweep_text = sweep_log.read_text() if sweep_log.is_file() else ""
+    sweep = re.search(r"^TCU_800 setup=([-.\d]+) hold=([-.\d]+) slew=(\d+)",
+                      power_text + "\n" + sweep_text, re.M)
     power = {}
     for activity, body in re.findall(r"TCU_ACTIVITY activity=([.\d]+)(.*?)(?=TCU_ACTIVITY|\Z)", power_text, re.S):
         totals = re.search(r"^Total\s+([eE.+\-\d]+)\s+([eE.+\-\d]+)\s+([eE.+\-\d]+)\s+([eE.+\-\d]+)", body, re.M)
@@ -136,7 +142,12 @@ def collect(output, variant):
         "transition_violations": timing.get("finish__timing__drv__max_slew"),
         "router_violations": routing.get("detailedroute__route__drc_errors"),
         "klayout_drc_items": int(independent[-1]) if independent else None,
+        "klayout_drc_check_progress": {"checks_logged": len(drc_checks), "last_check": drc_checks[-1][0],
+                                       "items_so_far": int(drc_checks[-1][1])} if drc_checks else None,
+        "klayout_process_hwm_kib": int(drc_hwm.group(1)) if drc_hwm else None,
         "period_ps": float(period.group(1)) if period else None,
+        "timing_at_800_mhz": {"setup_slack_ps": float(sweep.group(1)), "hold_slack_ps": float(sweep.group(2)),
+                              "transition_violations": int(sweep.group(3))} if sweep else None,
         "power_by_transition_per_clock_cycle": power,
         "predictive_sram_abstract": "fakeram_2048x128",
         "route_iteration_violations": routing.get("iteration_drc_errors"),
