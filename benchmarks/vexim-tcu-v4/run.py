@@ -68,7 +68,9 @@ class Runner:
         self.simulator = simulator
         self.v42 = v42
 
-    def matmul(self, name, a, b, mode, block):
+    def matmul(self, name, a, b, mode, block, residency=None):
+        if residency and (not self.v42 or mode == "int8"):
+            raise ValueError("resident tensors require a single v4.2 RTL command")
         if mode == "int8":
             if a.dtype != np.int8 or b.dtype != np.int8:
                 raise ValueError("split INT8 expects signed byte inputs")
@@ -106,9 +108,13 @@ class Runner:
         dtype = "i8" if a.dtype == np.int8 else "f32"
         a.tofile(root / "a.bin")
         b.tofile(root / "b.bin")
-        command = root / ("commands.vxm5" if self.v42 else "commands.vxm4")
+        suffix = "vxm6" if residency else "vxm5" if self.v42 else "vxm4"
+        command = root / f"commands.{suffix}"
         output = root / "rtl.i32"
         options = ["--v42"] if self.v42 else []
+        for key, flag in (("resident_a", "--resident-a"), ("resident_output", "--resident-output")):
+            if residency and residency[key]:
+                options.append(flag)
         subprocess.run([self.compiler, *options, str(m), str(n), str(k), mode, str(block), dtype,
                         root / "a.bin", root / "b.bin", command], check=True)
         result = subprocess.check_output([self.simulator, command, output], text=True)
@@ -255,7 +261,62 @@ def gemm1024(runner):
     return {"dense": dense_counts, "sparse": sparse_counts}
 
 
-def build(root, image, v42=False, profile=False):
+def fused_ffn(runner):
+    """Feed the actual RTL intermediate values through a modeled L2 workspace."""
+    tokens, width, hidden = 32, 256, 512
+    plan = json.loads(subprocess.check_output(
+        [runner.compiler, "ffn-plan", str(tokens), str(width), str(hidden)], text=True))
+    rng = np.random.default_rng(4242)
+    activation = rng.standard_normal((tokens, width), dtype=np.float32)
+    weights = {name: rng.standard_normal(shape, dtype=np.float32) / np.float32(np.sqrt(shape[0]))
+               for name, shape in (("up", (width, hidden)), ("gate", (width, hidden)), ("down", (hidden, width)))}
+    results = {}
+    # Scalar SiLU/product/requantization is behavioral. Charge 16 activation
+    # positions per cycle in both schedules and expose the allowance.
+    epilogue_cycles = (tokens * hidden + 15) // 16
+    for mode in ("mx4", "mx4-2:4"):
+        reference = None
+        runs = {}
+        for layout in ("spill", "resident"):
+            resident = layout == "resident"
+            inputs = {"up": activation, "gate": activation}
+            outputs = {}
+            stages = {}
+            for stage in plan["stages"]:
+                name = stage["name"]
+                if name == "down":
+                    gate = outputs["gate"]
+                    inputs[name] = (outputs["up"] * gate / (1 + np.exp(-gate))).astype("<f4")
+                outputs[name], stages[name] = runner.matmul(
+                    f"fused-ffn/{mode}/{layout}/{name}", inputs[name], weights[name],
+                    mode, 16, stage if resident else None)
+            if resident:
+                np.testing.assert_array_equal(outputs["down"], reference)
+                assert stages["up"]["lpddr_write_bytes"] == stages["gate"]["lpddr_write_bytes"] == 0
+            else:
+                reference = outputs["down"]
+            summary = {key: sum(stats[key] for stats in stages.values())
+                       for key in ("cycles", "logical_dense_ops", "dma_read_bytes", "dma_write_bytes",
+                                   "lpddr_read_bytes", "lpddr_write_bytes")}
+            prologue = plan["input_bytes"] if resident else 0
+            epilogue_reads = 2 * plan["hidden_bytes"]
+            epilogue_writes = tokens * hidden * 9 // 16
+            if not resident:
+                summary["lpddr_read_bytes"] += epilogue_reads
+                summary["lpddr_write_bytes"] += epilogue_writes
+                summary["cycles"] += (epilogue_reads + epilogue_writes + 31) // 32
+            summary["lpddr_read_bytes"] += prologue
+            summary["cycles"] += (prologue + 31) // 32 + epilogue_cycles
+            summary.update(mode=mode, stages=stages, input_prologue_bytes=prologue,
+                           epilogue_cycles=epilogue_cycles,
+                           l2_epilogue_bytes=epilogue_reads + epilogue_writes if resident else 0,
+                           resident_bytes=plan["resident_bytes"] if resident else 0)
+            runs[layout] = summary
+        results[mode] = runs
+    return {"plan": plan, "workloads": results}
+
+
+def build(root, image, v42=False, profile=False, sram_drain=False):
     compiler = root / "rust/release/vexim-nn"
     subprocess.run(["cargo", "build", "--offline", "--release", "--target-dir", root / "rust",
                     "--manifest-path", BENCH / "vexim-nn/Cargo.toml"], check=True)
@@ -263,6 +324,8 @@ def build(root, image, v42=False, profile=False):
     files = (("tile.sv", "tile_v42.sv", "mesh_v42.sv", "simulate_v42.cpp") if v42 else
              ("tile.sv", "mesh.sv", "simulate.cpp"))
     options = ["-DTCU4_PROFILE", "-CFLAGS", "-DTCU4_PROFILE"] if profile else []
+    if sram_drain:
+        options.append("-DTCU4_SRAM_DRAIN")
     args = ["-Wno-fatal", *options, "--cc", "--exe", "--build", "-j", "2",
             "--Mdir", "/out/verilator", "--top-module", top] + [
                 f"/repo/benchmarks/{BENCH.name}/{file}" for file in files]
@@ -281,15 +344,21 @@ def main():
     revision = parser.add_mutually_exclusive_group()
     revision.add_argument("--v42", action="store_true", help="build and execute the pipelined v4.2 RTL and VXM5")
     revision.add_argument("--profile", action="store_true", help="profile v4.1 with RTL cycle categories")
+    parser.add_argument("--sram-drain", action="store_true", help="buffer completed v4.2 outputs in SRAM")
+    parser.add_argument("--fused-ffn", action="store_true", help="compare on-chip and spilled SwiGLU FFN schedules")
     parser.add_argument("--gemm1024", action="store_true", help="include the instrumented dense and 2:4 1024-cube GEMM")
     args = parser.parse_args()
+    if args.sram_drain and not args.v42:
+        parser.error("--sram-drain requires --v42")
+    if args.fused_ffn and not args.v42:
+        parser.error("--fused-ffn requires --v42")
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=True)
     if args.reuse_build:
         top = "Vvexim_tcu_v42_mesh" if args.v42 else "Vvexim_tcu_v4_mesh"
         compiler, simulator = root / "rust/release/vexim-nn", root / "verilator" / top
     else:
-        compiler, simulator = build(root, args.image, args.v42, args.profile)
+        compiler, simulator = build(root, args.image, args.v42, args.profile, args.sram_drain)
     runner = Runner(root, compiler, simulator, args.v42)
 
     suite = {"checks": checks(runner)}
@@ -297,6 +366,9 @@ def main():
     if args.gemm1024:
         suite["gemm1024"] = gemm1024(runner)
         print("1024-cube dense and sparse RTL outputs match bit for bit", flush=True)
+    if args.fused_ffn:
+        suite["fused_ffn"] = fused_ffn(runner)
+        print("Spilled and resident SwiGLU schedules match bit for bit", flush=True)
     suite["outliers"] = stress(runner)
     print("Outlier stresses passed", flush=True)
 

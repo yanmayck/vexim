@@ -281,6 +281,36 @@ const PREFETCH: u32 = 1;
 const DMA_LOAD_ASYNC: u32 = 2;
 const BARRIER: u32 = 3;
 const EXEC: u32 = 4;
+const RESIDENT_A: u32 = 1;
+const RESIDENT_OUTPUT: u32 = 2;
+
+fn plan_ffn(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let [m, d, h] = args else {
+        return Err("usage: vexim-nn ffn-plan TOKENS MODEL_WIDTH HIDDEN_WIDTH".into());
+    };
+    let (m, d, h) = (m.parse::<usize>()?, d.parse::<usize>()?, h.parse::<usize>()?);
+    if !(1..=4096).contains(&m) || !(1..=2048).contains(&d) || !(1..=2048).contains(&h) {
+        return Err("FFN tokens must be 1..4096 and dimensions must be 1..2048".into());
+    }
+    let rows = m.next_multiple_of(32);
+    let packed_input = rows * d.next_multiple_of(16) * 9 / 16;
+    let hidden_bytes = rows * h.next_multiple_of(32) * 4;
+    let resident = packed_input + 2 * hidden_bytes;
+    if resident > 288 * 1024 {
+        return Err("FFN requires more than 288 KiB of resident L2 workspace".into());
+    }
+    println!(
+        concat!(
+            "{{\"shape\":[{},{},{}],\"input_bytes\":{},\"hidden_bytes\":{},",
+            "\"resident_bytes\":{},\"stages\":[",
+            "{{\"name\":\"up\",\"resident_a\":true,\"resident_output\":true}},",
+            "{{\"name\":\"gate\",\"resident_a\":true,\"resident_output\":true}},",
+            "{{\"name\":\"down\",\"resident_a\":true,\"resident_output\":false}}]}}",
+        ),
+        m, d, h, packed_input, hidden_bytes, resident
+    );
+    Ok(())
+}
 
 fn write_stream(out: &mut impl Write, beats: Vec<Beat>) -> io::Result<()> {
     word(out, beats.len() as u32)?;
@@ -339,11 +369,24 @@ fn write_panels(
 }
 
 fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    if args.first().is_some_and(|arg| arg == "ffn-plan") {
+        return plan_ffn(&args[1..]);
+    }
     let pipelined = args.first().is_some_and(|arg| arg == "--v42");
-    let args = &args[usize::from(pipelined)..];
+    let mut args = &args[usize::from(pipelined)..];
+    let mut resident = 0;
+    while pipelined {
+        let flag = match args.first().map(String::as_str) {
+            Some("--resident-a") => RESIDENT_A,
+            Some("--resident-output") => RESIDENT_OUTPUT,
+            _ => break,
+        };
+        resident |= flag;
+        args = &args[1..];
+    }
     let [m, n, k, mode, block, format, a_path, b_path, output] = args else {
         return Err(
-            "usage: vexim-nn [--v42] M N K int8-lo|int8-hi|mx4|mx4-2:4 16 i8|f32 A B OUTPUT".into(),
+            "usage: vexim-nn [--v42 [--resident-a] [--resident-output]] M N K int8-lo|int8-hi|mx4|mx4-2:4 16 i8|f32 A B OUTPUT".into(),
         );
     };
     let (m, n, original_k, block) = (
@@ -402,7 +445,7 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         (a_lo + b_lo).max(a_hi + b_hi + capacity_bits - 29)
     };
     let mut out = BufWriter::new(fs::File::create(Path::new(output))?);
-    out.write_all(if pipelined { b"VXM5" } else { b"VXM4" })?;
+    out.write_all(if resident != 0 { b"VXM6" } else if pipelined { b"VXM5" } else { b"VXM4" })?;
     for value in [
         m as u32,
         n as u32,
@@ -414,6 +457,9 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         (m.div_ceil(32) * n.div_ceil(32)) as u32,
     ] {
         word(&mut out, value)?;
+    }
+    if resident != 0 {
+        word(&mut out, resident)?;
     }
     if pipelined {
         write_panels(&mut out, &a, &b, mode, m, n)?;

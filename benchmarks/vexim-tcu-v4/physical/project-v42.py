@@ -16,6 +16,12 @@ L2_BANK_BYTES = 256 * 32
 L2_CONTROLLER_STATIC_W = 0.010
 L2_CONTROLLER_DYNAMIC_AT_REFERENCE_W = 0.050
 L2_PORT_EFFICIENCY = 0.75
+HOST_W = 0.25
+MEMORY_ACTIVE_W = 0.45
+MEMORY_STANDBY_W = 0.17
+GATABLE_IDLE_FRACTION = 0.75
+NOC_STANDBY_W = 0.05
+NOC_DYNAMIC_AT_REFERENCE_W = 0.10
 
 
 def power_total(text):
@@ -125,7 +131,7 @@ def l2_cost(build, platform, slot_bytes):
     }
 
 
-def project(work, physical_tile, l2, count):
+def project(work, physical_tile, l2, count, gated=False):
     f0 = 1e12 / physical_tile["period_ps"]
     operations = work["logical_dense_ops"]
     external_bytes = work["lpddr_read_bytes"] + work["lpddr_write_bytes"]
@@ -133,25 +139,36 @@ def project(work, physical_tile, l2, count):
     tile_static = count * physical_tile["power"]["leakage_w"]
     tile_dynamic = count * (physical_tile["power"]["total_w"] - physical_tile["power"]["leakage_w"])
     l2_dynamic = l2["dynamic_at_reference_w"] * f0 / (l2["bank_reference_mhz"] * 1e6)
-    fixed = SYSTEM_STATIC_W + tile_static + l2["static_w"]
     compute_tops = operations * f0 / work["cycles"] * (count / 4) / 1e12
-    local_roof = l2["read_bytes_per_clock"] * f0 * operations / work["dma_read_bytes"] / 1e12
+    local_bytes = work["dma_read_bytes"] + work.get("l2_epilogue_bytes", 0)
+    local_roof = l2["read_bytes_per_clock"] * f0 * operations / local_bytes / 1e12
     external_roof = LPDDR_GB_S * intensity / 1e3
     fed_tops = min(compute_tops, local_roof)
     ext_gb_s = fed_tops * 1e3 / intensity
     external_dynamic = ext_gb_s * LPDDR_W_PER_GB_S
+    system_static = SYSTEM_STATIC_W
+    memory_awake = noc_dynamic = 0.0
+    if gated:
+        memory_headroom = MEMORY_ACTIVE_W - MEMORY_STANDBY_W
+        system_static = HOST_W + NOC_STANDBY_W + MEMORY_STANDBY_W + memory_headroom * (1 - GATABLE_IDLE_FRACTION)
+        memory_awake = memory_headroom * GATABLE_IDLE_FRACTION * ext_gb_s / LPDDR_GB_S
+        noc_dynamic = NOC_DYNAMIC_AT_REFERENCE_W * fed_tops / local_roof
+    fixed = system_static + tile_static + l2["static_w"]
     clock_limits = {
         "reference": 1.0,
         "tile_timing": physical_tile["fmax_hz"] / f0,
         "lpddr_bandwidth": external_roof / fed_tops,
         "board_power": max(0, (BOARD_W * REGULATOR - fixed) /
-                           (tile_dynamic + l2_dynamic + external_dynamic)),
+                           (tile_dynamic + l2_dynamic + external_dynamic + memory_awake + noc_dynamic)),
     }
     limiting_clock_factor = min(clock_limits, key=clock_limits.__getitem__)
     fraction = clock_limits[limiting_clock_factor]
-    rails = {"shared_system_static_w": SYSTEM_STATIC_W, "tile_leakage_w": tile_static,
+    rails = {"shared_system_static_w": system_static, "tile_leakage_w": tile_static,
              "tile_dynamic_w": tile_dynamic * fraction, "l2_static_w": l2["static_w"],
              "l2_dynamic_w": l2_dynamic * fraction, "lpddr_transfer_w": external_dynamic * fraction}
+    if gated:
+        rails.update(lpddr_phy_awake_above_base_w=memory_awake * fraction,
+                     noc_dynamic_w=noc_dynamic * fraction)
     board_w = sum(rails.values()) / REGULATOR
     tops = fed_tops * fraction
     peak_ops_per_cycle = 2048 if work["mode"] == "mx4-2:4" else 1024
@@ -172,12 +189,47 @@ def project(work, physical_tile, l2, count):
     }
 
 
+def reserve_l2(l2, bytes_required):
+    banks = (bytes_required + L2_BANK_BYTES - 1) // L2_BANK_BYTES
+    area = l2["direct_lef_footprint_mm2"] / l2["banks"] * banks
+    bank_power = l2["bank_power"]
+    return dict(l2, banks=l2["banks"] + banks,
+                direct_lef_footprint_mm2=l2["direct_lef_footprint_mm2"] + area,
+                static_w=l2["static_w"] + bank_power["leakage_w"] * banks,
+                dynamic_at_reference_w=l2["dynamic_at_reference_w"] +
+                (bank_power["total_w"] - bank_power["leakage_w"]) * banks)
+
+
+def edge_projections(work, edge, tile, l2):
+    gemm = {mode: {str(n): project(stats, tile, l2, n, gated=True) for n in (32, 64)}
+            for mode, stats in work.items()}
+    ffn = {}
+    for mode, schedules in edge["workloads"].items():
+        ffn[mode] = {}
+        for schedule, stats in schedules.items():
+            workspace = reserve_l2(l2, stats["resident_bytes"])
+            ffn[mode][schedule] = {str(n): {
+                "fixed": project(stats, tile, workspace, n),
+                "gated": project(stats, tile, workspace, n, gated=True),
+            } for n in (32, 64)}
+    return {
+        "gating_assumptions": {"host_w": HOST_W, "lpddr_phy_active_w": MEMORY_ACTIVE_W,
+                               "lpddr_phy_standby_w": MEMORY_STANDBY_W,
+                               "gatable_idle_fraction": GATABLE_IDLE_FRACTION,
+                               "noc_standby_w": NOC_STANDBY_W,
+                               "noc_dynamic_at_reference_w": NOC_DYNAMIC_AT_REFERENCE_W},
+        "gemm1024_gated": gemm,
+        "fused_ffn_board": ffn,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
     parser.add_argument("--orfs", type=Path, required=True)
     parser.add_argument("--baseline", type=Path, required=True, help="v4.1 cycle breakdown JSON")
     parser.add_argument("--physical-build", type=Path, help="separate directory containing ASAP7 tile results")
+    parser.add_argument("--edge-build", type=Path, help="include gated-board and fused FFN projections")
     parser.add_argument("--variant", default="base")
     args = parser.parse_args()
     bench = Path(__file__).resolve().parents[1]
@@ -196,8 +248,12 @@ def main():
     assumptions = {"budget_w": BOARD_W, "regulator_efficiency": REGULATOR,
                    "shared_system_static_w": SYSTEM_STATIC_W, "lpddr_gb_s": LPDDR_GB_S,
                    "lpddr_j_per_bit": LPDDR_W_PER_GB_S / 8e9}
-    print(json.dumps({"tile": tile, "l2": l2, "board_assumptions": assumptions,
-                      "board_v42": board, "board_v41_report": baseline}, indent=2))
+    result = {"tile": tile, "l2": l2, "board_assumptions": assumptions,
+              "board_v42": board, "board_v41_report": baseline}
+    if args.edge_build:
+        edge = read_json(args.edge_build / "simulation.json")["fused_ffn"]
+        result["edge"] = edge_projections(work, edge, tile, l2)
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

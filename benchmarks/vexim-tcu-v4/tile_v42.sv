@@ -74,7 +74,6 @@ module vexim_tcu_v42_tile(
     assign cmd_error = cmd_ready && cmd_valid && (cmd_k == 0 || cmd_k > 2048 ||
                        cmd_k[3:0] != 0 || cmd_block32 || (cmd_mode != 1 && cmd_mode != 2));
     wire start = cmd_valid && cmd_ready && !cmd_error;
-    assign out_valid = result_ready[result_head];
     assign mac_issue = pe_valid;
 
     // The multicast ingress pipeline terminates inside the physical tile.
@@ -192,15 +191,79 @@ module vexim_tcu_v42_tile(
     logic [1:0] fold_group [3];
     logic [127:0] snapshot_b_scale;
     wire frame_complete = fold_pipe[2] && is_final[2] && fold_group[2] == 3;
+`ifdef TCU4_SRAM_DRAIN
+    wire [511:0] accumulator_column [16];
+    logic store_result, read_pending, cached_valid;
+    logic [3:0] write_column;
+    wire frame_stored = store_result && write_column == 15;
+    wire retire_column = out_valid && out_ready;
+    wire read_column = !rst && !store_result && result_ready[result_head] &&
+                      (!(read_pending || cached_valid) || (retire_column && out_col != 15));
+    wire [3:0] read_index = out_col + 4'(retire_column);
+    wire [5:0] result_address = store_result ? {1'b0,result_slot,write_column} :
+                                                       {1'b0,result_head,read_index};
+    wire [511:0] write_data = accumulator_column[write_column];
+    wire [511:0] read_data;
+    logic [511:0] cached_column;
+
+    assign out_valid = result_ready[result_head] && (read_pending || cached_valid);
+    assign out_data = cached_valid ? cached_column : read_data;
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            store_result <= 0;
+            write_column <= 0;
+            read_pending <= 0;
+            cached_valid <= 0;
+        end else begin
+            if (frame_complete) begin
+                store_result <= 1;
+                write_column <= 0;
+            end else if (store_result) begin
+                write_column <= write_column + 1'b1;
+                if (frame_stored) store_result <= 0;
+            end
+            read_pending <= read_column;
+            if (retire_column) cached_valid <= 0;
+            // Hold a read result through backpressure or subsequent SRAM writes.
+            if (read_pending && !out_ready) begin
+                cached_column <= read_data;
+                cached_valid <= 1;
+            end
+        end
+    end
+    for (genvar bank=0; bank<2; bank++) begin : result_sram
+`ifdef TCU4_ASAP7
+        fakeram7_64x256 ram(.clk(clk), .ce_in(!rst && (store_result || read_column)),
+            .we_in(store_result), .addr_in(result_address), .wd_in(write_data[256*bank+:256]),
+            .rd_out(read_data[256*bank+:256]));
+`else
+        logic [255:0] storage [64];
+        logic [255:0] cached;
+        always_ff @(posedge clk)
+            if (!rst && store_result) storage[result_address] <= write_data[256*bank+:256];
+            else if (read_column) cached <= storage[result_address];
+        assign read_data[256*bank+:256] = cached;
+`endif
+    end
+`else
+    wire frame_stored = frame_complete;
+    assign out_valid = result_ready[result_head];
+`endif
     for (genvar r=0; r<16; r++) begin : epilogue_rows
         logic signed [10:0] a_relative;
+`ifndef TCU4_SRAM_DRAIN
         wire [31:0] output_lane [4];
+`endif
         always_ff @(posedge clk)
             if (take_snapshot)
                 a_relative <= $signed({3'b0,a_scale[8*r+:8]}) - 11'sd254 - 11'(base);
         for (genvar c=0; c<4; c++) begin : lanes
             logic signed [11:0] dot_block [4];
+`ifdef TCU4_SRAM_DRAIN
+            logic signed [31:0] total [4];
+`else
             logic signed [31:0] total [2][4];
+`endif
             logic signed [11:0] dot_q;
             logic signed [10:0] delta_q;
             logic signed [42:0] left_q;
@@ -215,13 +278,22 @@ module vexim_tcu_v42_tile(
             for (genvar i=0; i<4; i++) begin : entries
                 always_ff @(posedge clk)
                     if (take_snapshot) dot_block[i] <= partial[r][4*i+c];
+`ifdef TCU4_SRAM_DRAIN
+                assign accumulator_column[4*i+c][32*r+:32] = total[i];
+`endif
             end
+`ifndef TCU4_SRAM_DRAIN
             assign output_lane[c] = total[result_head][out_col[3:2]];
+`endif
             always_ff @(posedge clk) begin
                 if (folding) begin
                     dot_q <= dot_block[group];
                     delta_q <= a_relative + $signed({3'b0,scale});
+`ifdef TCU4_SRAM_DRAIN
+                    prev0 <= snapshot_first ? 32'sd0 : total[group];
+`else
                     prev0 <= snapshot_first ? 32'sd0 : total[result_slot][group];
+`endif
                 end
                 if (fold_pipe[0]) begin
                     left_q <= 43'(dot_q) <<< delta_q[4:0];
@@ -239,10 +311,16 @@ module vexim_tcu_v42_tile(
                                                   right_zero, negative, nonzero, sticky);
                     prev2 <= prev1;
                 end
+`ifdef TCU4_SRAM_DRAIN
+                if (fold_pipe[2]) total[fold_group[2]] <= sum;
+`else
                 if (fold_pipe[2]) total[result_slot][fold_group[2]] <= sum;
+`endif
             end
         end
+`ifndef TCU4_SRAM_DRAIN
         assign out_data[32*r+:32] = output_lane[out_col[1:0]];
+`endif
     end
 
     always_comb begin
@@ -303,7 +381,7 @@ module vexim_tcu_v42_tile(
             fold_group[0] <= group;
             fold_group[1] <= fold_group[0];
             fold_group[2] <= fold_group[1];
-            if (frame_complete) begin
+            if (frame_stored) begin
                 result_ready[result_slot] <= 1;
                 frame_in_flight <= 0;
             end

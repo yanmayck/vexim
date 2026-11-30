@@ -12,6 +12,7 @@
 
 namespace {
 constexpr unsigned prefetch = 1, dma_load_async = 2, barrier = 3, execute = 4;
+constexpr unsigned resident_a = 1, resident_output = 2;
 // Behavioral LPDDR5-to-L2 transfer rate at the RTL reference clock.
 constexpr unsigned l2_refill_bytes_per_cycle = 32;
 constexpr unsigned l2_slot_bytes = 288 * 1024;
@@ -20,7 +21,7 @@ uint32_t word(std::istream& stream, unsigned width = 4) {
     uint32_t value = 0;
     for (unsigned i = 0; i < width; ++i) {
         int byte = stream.get();
-        if (byte == EOF) throw std::runtime_error("truncated VXM5 stream");
+        if (byte == EOF) throw std::runtime_error("truncated VXM command stream");
         value |= uint32_t(byte) << (8 * i);
     }
     return value;
@@ -52,10 +53,14 @@ struct Panel {
     unsigned row, col;
     std::vector<Stream> a, b;
     std::vector<Frame> frames;
-    uint64_t bytes = 0;
+    uint64_t bytes = 0, activation_bytes = 0;
 
-    uint64_t refill_cycles() const {
-        return (bytes + l2_refill_bytes_per_cycle - 1) / l2_refill_bytes_per_cycle;
+    uint64_t refill_bytes(unsigned residency) const {
+        return bytes - ((residency & resident_a) ? activation_bytes : 0);
+    }
+
+    uint64_t refill_cycles(unsigned residency) const {
+        return (refill_bytes(residency) + l2_refill_bytes_per_cycle - 1) / l2_refill_bytes_per_cycle;
     }
 };
 
@@ -72,8 +77,9 @@ std::vector<Panel> read_panels(std::istream& program, unsigned m, unsigned n, un
             const unsigned cols = (std::min(n - col, side) + 31) / 32;
             for (unsigned i = 0; i < rows * 2; ++i) panel.a.push_back(read_stream(program, false));
             for (unsigned i = 0; i < cols * 2; ++i) panel.b.push_back(read_stream(program, true));
-            for (const auto* sides : {&panel.a, &panel.b})
-                for (const auto& stream : *sides) panel.bytes += stream.size() * 16;
+            for (const auto& stream : panel.a) panel.activation_bytes += stream.size() * 16;
+            panel.bytes = panel.activation_bytes;
+            for (const auto& stream : panel.b) panel.bytes += stream.size() * 16;
             if (panel.bytes > l2_slot_bytes) throw std::runtime_error("panel exceeds its L2 slot");
             for (unsigned i = 0; i < rows; ++i) {
                 for (unsigned j = 0; j < cols; ++j) {
@@ -211,16 +217,16 @@ public:
         low();
     }
 
-    void run(const std::vector<Panel>& panels) {
+    void run(const std::vector<Panel>& panels, unsigned residency) {
         // One resident slot feeds the tile DMA while the other fills. Reuse
         // a slot only after its last tile upload has crossed its barrier.
-        uint64_t ready = panels.front().refill_cycles();
+        uint64_t ready = panels.front().refill_cycles(residency);
         for (unsigned p = 0; p < panels.size(); ++p) {
             const auto& panel = panels[p];
             uint64_t next_ready = p + 1 == panels.size() ? 0 :
-                std::max(ready, cycles) + panels[p + 1].refill_cycles();
+                std::max(ready, cycles) + panels[p + 1].refill_cycles(residency);
             while (cycles < ready) tick(true);
-            external_bytes += panel.bytes;
+            external_bytes += panel.refill_bytes(residency);
             for (Frame frame : panel.frames) {
                 upload(panel, frame);
                 launch({frame.slot, panel.row + frame.row, panel.col + frame.col});
@@ -238,17 +244,21 @@ public:
 int main(int argc, char** argv) {
     try {
         const bool stall = argc == 4 && std::string_view(argv[3]) == "--stall-output";
-        if (argc != 3 && !stall) throw std::runtime_error("usage: simulate_v42 VXM5 OUTPUT_I32 [--stall-output]");
+        if (argc != 3 && !stall) throw std::runtime_error("usage: simulate_v42 VXM5_OR_VXM6 OUTPUT_I32 [--stall-output]");
         std::ifstream program(argv[1], std::ios::binary);
-        if (!program || word(program) != 0x354d5856) throw std::runtime_error("invalid VXM5 header");
+        const auto magic = word(program);
+        if (magic != 0x354d5856 && magic != 0x364d5856) throw std::runtime_error("invalid VXM header");
         unsigned m = word(program), n = word(program), k = word(program), padded = word(program);
         unsigned mode = word(program), block = word(program);
         int32_t base = static_cast<int32_t>(word(program));
-        unsigned frames = word(program), panel_side = word(program);
+        unsigned frames = word(program);
+        const unsigned residency = magic == 0x364d5856 ? word(program) : 0;
+        unsigned panel_side = word(program);
         if (!m || m > 4096 || !n || n > 4096 || !k || padded < k || padded > 2048 ||
             block != 16 || padded % 16 || (mode != 1 && mode != 2) || base < -512 || base > 511 ||
-            frames != ((m + 31) / 32) * ((n + 31) / 32) || (panel_side != 128 && panel_side != 256))
-            throw std::runtime_error("invalid VXM5 dimensions");
+            frames != ((m + 31) / 32) * ((n + 31) / 32) || (panel_side != 128 && panel_side != 256) ||
+            residency > (resident_a | resident_output))
+            throw std::runtime_error("invalid VXM dimensions or residency");
         const auto panels = read_panels(program, m, n, panel_side);
         Simulation sim(m, n, stall);
         sim.dut.cmd_k = padded;
@@ -256,7 +266,7 @@ int main(int argc, char** argv) {
         sim.dut.cmd_block32 = 0;
         sim.dut.cmd_base = static_cast<uint32_t>(base) & 1023;
         sim.reset();
-        sim.run(panels);
+        sim.run(panels, residency);
         for (unsigned i = 0; i < sim.output.size(); ++i) {
             int32_t expected = static_cast<int32_t>(word(program));
             if (sim.output[i] != expected)
@@ -272,7 +282,8 @@ int main(int argc, char** argv) {
         std::cout << "{\"cycles\":" << sim.cycles << ",\"core_issue_cycles\":" << sim.phase[0]
                   << ",\"enabled_row_cycles\":" << sim.enabled_rows << ",\"dma_read_bytes\":" << sim.local_bytes
                   << ",\"multicast_bytes\":" << sim.forwarded * 16 << ",\"dma_write_bytes\":" << sim.output_beats * 64
-                  << ",\"lpddr_read_bytes\":" << sim.external_bytes << ",\"lpddr_write_bytes\":" << sim.output_beats * 64
+                  << ",\"lpddr_read_bytes\":" << sim.external_bytes
+                  << ",\"lpddr_write_bytes\":" << ((residency & resident_output) ? 0 : sim.output_beats * 64)
                   << ",\"scale_bytes\":" << sim.scale_bytes << ",\"base\":" << base
                   << ",\"frames\":" << frames << ",\"padded_k\":" << padded
                   << ",\"l2_panels\":" << panels.size() << ",\"panel_side\":" << panel_side

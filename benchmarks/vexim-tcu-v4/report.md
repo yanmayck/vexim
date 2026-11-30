@@ -99,6 +99,69 @@ python3 "$bench/physical/project-v42.py" "$out" --orfs "$orfs" \
 
 O limite de RSS agregado na rota detalhada é de 9,5 GiB. A primeira tentativa abortou dentro do alocador ao esgotar o espaço virtual de 16 GiB, com pico residente de 6,36 GiB. A reprodução acima usa 32 GiB de espaço de endereçamento virtual e preserva o teto de RSS.
 
+## Dreno em SRAM, FFN residente e potência em repouso
+
+### SRAM para resultados prontos
+
+A variante `--sram-drain` mantém o array 16×16 e uma única cópia dos acumuladores INT32 em registradores. Depois do último fold, ela transfere uma coluna por ciclo para duas macros `fakeram7_64x256`. As macros têm 4 KiB físicos, dos quais 2 KiB guardam dois resultados completos. Um registrador de leitura sustenta o protocolo de saída durante bloqueios. As escritas usam a habilitação das macros. A cópia de 16 ciclos pode coincidir com a carga dos operandos do próximo frame.
+
+| GEMM 1024³ | Dreno em registradores | Dreno em SRAM | Utilização com SRAM |
+|---|---:|---:|---:|
+| INT4/E8M0 denso | 613.705 ciclos | 630.090 ciclos | 83,21% |
+| INT4/E8M0 2:4 | 350.537 ciclos | 366.922 ciclos | 71,44% |
+
+As 1.048.576 saídas de cada modo coincidiram com a v4.2. A versão SRAM também passou o teste de bloqueio prolongado da saída, os logits do MLP ONNX e QKV/FFN do Transformer. A recompilação do modo VXM5 padrão reproduziu todos os contadores e saídas da suíte publicada.
+
+| ASAP7 após síntese | Dreno em registradores | Dreno em SRAM | Variação |
+|---|---:|---:|---:|
+| Células padrão | 326.651 | 276.182 | −15,5% |
+| Flip-flops `DFFHQNx1` | 40.273 | 32.598 | −19,1% |
+| Macros de SRAM | 16 | 18 | +2 |
+| Área mapeada com macros (mm²) | 0,08449 | 0,08154 | −3,5% |
+| Potência estimada da netlist (mW) | 106,14 | 98,19 | −7,5% |
+
+O OpenSTA usa o clock ideal de 740,74 MHz, atividade de 0,10 por ciclo e duty de 0,5 para as duas netlists. Os valores incluem os modelos Liberty das macros. A estimativa é anterior à CTS e à extração de parasitas dos fios. [Medições por variante](evidence/v42-edge.json)
+
+### SwiGLU com intermediários residentes
+
+`vexim-nn ffn-plan 32 256 512` reserva **132,5 KiB** no L2 para a entrada empacotada e dois tensores INT32 intermediários. Os comandos VXM6 de Up e Gate pedem que o dreno escreva nessa reserva. Down lê o produto `Up × SiLU(Gate)` do L2. Os três GEMMs passam pelo RTL e o simulador da residência usa os valores efetivamente produzidos pelo RTL como entrada para o próximo estágio. O L2, a ativação e o requantizador são comportamentais. A simulação cobra 16 posições de epílogo por ciclo e contabiliza 137 KiB de tráfego de epílogo no L2. Os arquivos do harness registram os valores para auditoria.
+
+| Precisão do FFN | Ciclos com spill | Ciclos residente | LPDDR5 com spill | LPDDR5 residente |
+|---|---:|---:|---:|---:|
+| INT4/E8M0 denso | 19.083 | 14.267 | 540 KiB | 252,5 KiB |
+| INT4/E8M0 2:4 | 15.307 | 10.203 | 492 KiB | **204,5 KiB** |
+
+Os dois esquemas produziram as mesmas saídas bit a bit nos dois modos. O cenário com spill grava e relê os dois intermediários e grava o produto empacotado antes de Down. A versão residente traz a entrada uma vez, carrega os pesos e grava a saída final na LPDDR5. Isso reduz o tráfego externo esparso em 58,4%. As 17 macros SRAM adicionais para a reserva somam 0,0475 mm² de contorno LEF e entram na projeção de potência.
+
+### Projeção do controle de potência em 2,45 W
+
+O cenário com repouso mantém 250 mW de host e 50 mW de base para NoC. PHY e LPDDR5 têm orçamentos de 450 mW ativos e 170 mW em repouso. O modelo permite entrar em repouso durante 75% dos intervalos ociosos e calcula a fração de transferência a partir da banda efetivamente usada. Isso reduz a parcela independente de tráfego de 850 para **540 mW**. O restante da potência de PHY e LPDDR5 depende da fração ativa, além dos 20 pJ/bit de transferência. A parcela dinâmica de NoC escala com o clock e com a utilização da porta L2. Esses valores são premissas de placa e incluem uma reserva de atividade durante intervalos curtos.
+
+| Carga 2:4 | Sistema | 32 tiles (TOPS) | 32 tiles (TOPS/W) | 64 tiles (TOPS) | 64 tiles (TOPS/W) |
+|---|---|---:|---:|---:|---:|
+| GEMM 1024³ | Base fixa | 1,522 | 0,621 | 1,235 | 0,504 |
+| GEMM 1024³ | Com repouso | 1,844 | 0,753 | 1,522 | 0,621 |
+| SwiGLU 32×256×512, com spill | Base fixa | 0,316 | 0,129 | 0,299 | 0,122 |
+| SwiGLU 32×256×512, residente | Base fixa | 0,687 | 0,280 | 0,652 | 0,266 |
+| SwiGLU 32×256×512, residente | Com repouso | **0,835** | **0,341** | 0,801 | 0,327 |
+
+A tabela usa a estimativa elétrica do tile v4.2 da rota global como referência comum. O GEMM usa os ciclos do dreno em registradores, e o SwiGLU usa os ciclos do dreno em SRAM. Os números de placa ainda dependem da implementação dos controladores L2, PHY e NoC. [Resultados da variante SRAM, escalonamento e projeções](evidence/v42-edge.json)
+
+```bash
+edge=build/v42-sram-drain
+python3 "$bench/run.py" "$edge" --v42 --sram-drain --gemm1024 --fused-ffn
+python3 "$bench/physical/prepare.py" "$edge/asap7" --orfs "$orfs" --v42 --sram-drain
+edge_tile=$(realpath "$edge/asap7/tile")
+"$bench/physical/run.sh" "$orfs" "$edge_tile/config.mk" synth
+for candidate in "$tile" "$edge_tile"; do
+  cp "$bench/physical/power-netlist.tcl" "$candidate/"
+  "$bench/physical/run.sh" "$orfs" "$candidate/config.mk" run \
+    RUN_SCRIPT="$candidate/power-netlist.tcl" RUN_LOG_NAME_STEM=power-netlist
+done
+python3 "$bench/physical/project-v42.py" "$out" --orfs "$orfs" --edge-build "$edge" \
+  --baseline "$bench/evidence/v42-benchmark.json"
+```
+
 ---
 
 ## Relatório de referência da v4.1

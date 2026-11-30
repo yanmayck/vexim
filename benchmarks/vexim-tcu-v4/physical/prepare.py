@@ -18,13 +18,18 @@ def main():
     parser.add_argument("--period-ps", type=int, default=1350)
     parser.add_argument("--cts-period-ps", type=int, default=1350)
     parser.add_argument("--v42", action="store_true", help="map the pipelined v4.2 tile")
+    parser.add_argument("--sram-drain", action="store_true", help="map the v4.2 SRAM result buffer")
     args = parser.parse_args()
     if args.period_ps <= 0 or args.cts_period_ps <= 0:
         parser.error("clock periods must be positive")
+    if args.sram_drain and not args.v42:
+        parser.error("--sram-drain requires --v42")
 
     bench = Path(__file__).resolve().parents[1]
     platform = args.orfs.resolve() / "flow/platforms/asap7"
-    ram = "fakeram_512x128" if args.v42 else "fakeram_2048x128"
+    macros = ["fakeram_512x128" if args.v42 else "fakeram_2048x128"]
+    if args.sram_drain:
+        macros.append("fakeram7_64x256")
     icg = "ICGx1_ASAP7_75t_R"
     sources = ("tile.sv", "tile_v42.sv") if args.v42 else ("tile.sv", "mesh.sv")
     prefix = "vexim_tcu_v42" if args.v42 else "vexim_tcu_v4"
@@ -38,27 +43,27 @@ def main():
         sdc = output / "clock.sdc"
         sdc.write_text(clock_constraint(args.period_ps))
         design = f"{prefix}_{top}"
-        macro_files = {
-            "ADDITIONAL_LEFS": platform / "lef" / f"{ram}.lef",
-            "ADDITIONAL_LIBS": platform / "lib/NLDM" / f"{ram}.lib",
-        }
-        ram_def = platform / "verilog" / f"{ram}.sv"
-        for required in (*macro_files.values(), ram_def):
+        lefs = [platform / "lef" / f"{macro}.lef" for macro in macros]
+        libs = [platform / "lib/NLDM" / f"{macro}.lib" for macro in macros]
+        ram_defs = [platform / "verilog" / f"{macro}.sv" for macro in macros]
+        for required in lefs + libs + ram_defs:
             if not required.is_file():
                 raise FileNotFoundError(required)
-        verilog_files = [output / source for source in sources] + [icg_def, ram_def]
+        verilog_files = [output / source for source in sources] + [icg_def] + ram_defs
         config = {
-            "DESIGN_NICKNAME": design, "DESIGN_NAME": design, "PLATFORM": "asap7",
+            "DESIGN_NICKNAME": f"{design}_sram_drain" if args.sram_drain else design,
+            "DESIGN_NAME": design, "PLATFORM": "asap7",
             "SYNTH_HDL_FRONTEND": "slang", "VERILOG_DEFINES": "-DTCU4_ASAP7",
             "SYNTH_BLACKBOXES": icg,
             "SYNTH_MEMORY_MAX_BITS": 8192,
             "ADDER_MAP_FILE": "",
             "VERILOG_FILES": " ".join(map(str, verilog_files)),
-            "SDC_FILE": sdc, "GDS_ALLOW_EMPTY": ram, "SLEW_MARGIN": 35,
+            "SDC_FILE": sdc, "GDS_ALLOW_EMPTY": "|".join(macros), "SLEW_MARGIN": 35,
             "HOLD_SLACK_MARGIN": 20, "MACRO_PLACE_HALO": "5 5",
             # IR analysis is separate from extraction and OpenSTA power.
             "PWR_NETS_VOLTAGES": "", "GND_NETS_VOLTAGES": "",
-            **macro_files,
+            "ADDITIONAL_LEFS": " ".join(map(str, lefs)),
+            "ADDITIONAL_LIBS": " ".join(map(str, libs)),
         }
         if top == "tile":
             # Avoid retaining buffers inserted while macros and cells are
@@ -69,6 +74,8 @@ def main():
                           GPL_TIMING_DRIVEN=0, PRE_CTS_TCL=cts)
             if args.v42:
                 config.update(DIE_AREA="0 0 435 420", CORE_AREA="5 5 430 415")
+            if args.sram_drain:
+                config["VERILOG_DEFINES"] += " -DTCU4_SRAM_DRAIN"
         else:
             # Map the NoC independently and link the actual mapped tile four times.
             config["SYNTH_BLACKBOXES"] = f"{icg} vexim_tcu_v4_tile"
