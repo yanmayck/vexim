@@ -1532,5 +1532,34 @@
         }
       }
     }
+  },
+  "top_pin_probe": {
+    "candidate_min_distance_um": 0.34,
+    "combined_minimum_top_pitch_um": 0.384,
+    "moved_top_pins": 322,
+    "verified_signal_positions": 1139,
+    "move_manifest_sha256": "c101fbc4f32fbf3b6aa1bc3aae8e21edeb005d8626910e191ce602b7e5a71611",
+    "drc_snapshot_iteration": 5,
+    "drc_snapshot_markers": 3872,
+    "drc_snapshot_bounds_um": [
+      226.433,
+      400.086,
+      266.681,
+      414.467
+    ],
+    "original": {
+      "top_data_pins": 256,
+      "max_data_pins_in_20um": 196,
+      "data_pins_between_240_and_260_um": 181,
+      "io_hpwl_um": 76105.18,
+      "placement_sha256": "6dd81c7898483321bf34b844ff87a012b22d12e5e2d6893d16aa399b35fb5bed"
+    },
+    "spread": {
+      "top_data_pins": 256,
+      "max_data_pins_in_20um": 53,
+      "data_pins_between_240_and_260_um": 44,
+      "io_hpwl_um": 101146.19,
+      "placement_sha256": "defd6928a6aad3f9e7c57c7b6fe6e039038189d1e57c17faabeba06ae935096a"
+    }
   }
 }

@@ -22,7 +22,8 @@ repair_args=()
 case ${5:-automatic} in
     automatic) ;;
     extracted)
-        repair_args=(TCU_ASAP_EXTRACTED_REPAIR=1 "TCU_ASAP_TARGET_NETS=${TCU4_ECO_TARGET_NETS:-}")
+        repair_args=(TCU_ASAP_EXTRACTED_REPAIR=1 "TCU_ASAP_TARGET_NETS=${TCU4_ECO_TARGET_NETS:-}"
+                     "TCU_ASAP_PIN_MOVES=${TCU4_ECO_PIN_MOVES:-}")
         ;;
     directed)
         script="$work/directed-eco.tcl"

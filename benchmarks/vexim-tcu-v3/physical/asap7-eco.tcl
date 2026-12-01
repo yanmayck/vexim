@@ -58,6 +58,25 @@ proc sample {label} {
     puts "TCU_ECO $label slew=[sta::max_slew_violation_count] setup=[sta::time_sta_ui [sta::worst_slack_cmd max]] hold=[sta::time_sta_ui [sta::worst_slack_cmd min]]"
 }
 
+proc move_ports {block path} {
+    set file [open $path r]
+    set moves [split [string trim [read $file]] "\n"]
+    close $file
+    foreach move $moves {
+        lassign $move name layer x y
+        set port [$block findBTerm $name]
+        if {$port eq "NULL" || [llength [$port getBPins]] != 1} {
+            error "Expected one placed pin for $name."
+        }
+        set net [$port getNet]
+        if {$net eq "NULL" || [$net isSpecial]} { error "Expected a regular net for $name." }
+        place_pin -pin_name $name -layer $layer -location [list $x $y] -force_to_die_boundary
+        set wire [$net getWire]
+        if {$wire ne "NULL"} { odb::dbWire_destroy $wire }
+    }
+    puts "TCU_ECO moved_ports=[llength $moves]"
+}
+
 set locations [capture_locations $block]
 set original {}
 foreach net [$block getNets] {
@@ -81,6 +100,9 @@ if {$extracted_repair} {
 }
 detailed_placement
 puts "TCU_ECO stale_wires=[discard_moved_wires $block $locations $original]"
+if {[info exists ::env(TCU_ASAP_PIN_MOVES)] && $::env(TCU_ASAP_PIN_MOVES) ne ""} {
+    move_ports $block $::env(TCU_ASAP_PIN_MOVES)
+}
 if {[info exists ::env(TCU_ASAP_TARGET_NETS)] && $::env(TCU_ASAP_TARGET_NETS) ne ""} {
     set file [open $::env(TCU_ASAP_TARGET_NETS) r]
     set names [split [string trim [read $file]] "\n"]

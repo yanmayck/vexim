@@ -181,6 +181,20 @@ TCU4_PNR_VIRTUAL_KIB=33554432 ORFS_OPENROAD_BIN="$out/openroad-batch8" \
 "$bench/physical/audit.sh" "$orfs" "$io_tile/config.mk" base power
 ```
 
+Na quinta iteração da rota detalhada, as 3.872 marcações estavam concentradas num retângulo de aproximadamente 40 × 14 µm perto dos pinos de entrada no topo. Um teste do posicionador com `-min_distance 0.34` reduziu o máximo de pinos `load_data` em qualquer janela de 20 µm de 196 para 53. O HPWL dos pinos na colocação de teste passou de 76,1 para 101,1 mm. A verificação no OpenDB aplicou 322 mudanças no topo e conferiu as posições de todos os 1.139 pinos de sinal, preservando os demais. É uma medição do posicionamento dos pinos. [Dados e hashes do teste](evidence/v42-registered-io.json)
+
+```bash
+io_design=$(awk '$2 == "DESIGN_NICKNAME" {print $4}' "$io_tile/config.mk")
+io_results="$io_tile/orfs/results/asap7/$io_design"
+pin_probe="$io_results/pin-spacing-probe"
+mkdir -p "$pin_probe"
+cp "$io_results/base/3_1_place_gp_skip_io."{odb,sdc} "$pin_probe/"
+"$bench/physical/run.sh" "$orfs" "$io_tile/config.mk" do-3_2_place_iop \
+  FLOW_VARIANT=pin-spacing-probe PLACE_PINS_ARGS='-min_distance 0.34'
+python3 "$bench/physical/plan-top-pin-eco.py" "$io_results/base/3_2_place_iop.tcl" \
+  "$pin_probe/3_2_place_iop.tcl" "$io_tile/top-pin-moves.txt"
+```
+
 ### SwiGLU com intermediários residentes
 
 `vexim-nn ffn-plan 32 256 512` reserva **132,5 KiB** no L2 para a entrada empacotada e dois tensores INT32 intermediários. Os comandos VXM6 de Up e Gate pedem que o dreno escreva nessa reserva. Down lê o produto `Up × SiLU(Gate)` do L2. Os três GEMMs passam pelo RTL e o simulador da residência usa os valores efetivamente produzidos pelo RTL como entrada para o próximo estágio. O L2, a ativação e o requantizador são comportamentais. A simulação cobra 16 posições de epílogo por ciclo e contabiliza 137 KiB de tráfego de epílogo no L2. Os arquivos do harness registram os valores para auditoria.
