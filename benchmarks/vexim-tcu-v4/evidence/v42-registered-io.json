@@ -1561,5 +1561,302 @@
       "io_hpwl_um": 101146.19,
       "placement_sha256": "defd6928a6aad3f9e7c57c7b6fe6e039038189d1e57c17faabeba06ae935096a"
     }
+  },
+  "asap7_extracted": {
+    "tile": {
+      "variant": "base",
+      "source": "extracted SPEF and OpenSTA activity 0.10",
+      "period_ps": 1349.9999946056662,
+      "power": {
+        "internal_w": 0.112526797,
+        "switching_w": 0.0418222137,
+        "leakage_w": 0.00235627359,
+        "total_w": 0.15670529
+      },
+      "power_by_activity": {
+        "0.05": {
+          "internal_w": 0.103712507,
+          "switching_w": 0.0292691123,
+          "leakage_w": 0.00235627359,
+          "total_w": 0.135337889
+        },
+        "0.10": {
+          "internal_w": 0.112526797,
+          "switching_w": 0.0418222137,
+          "leakage_w": 0.00235627359,
+          "total_w": 0.15670529
+        },
+        "0.20": {
+          "internal_w": 0.130072072,
+          "switching_w": 0.0669282451,
+          "leakage_w": 0.00235627359,
+          "total_w": 0.199356601
+        }
+      },
+      "die_um2": 182700,
+      "standard_cells": 321757,
+      "macros": 18,
+      "synthesis": {
+        "synth__design__io": 1139,
+        "synth__design__nets": 277213,
+        "synth__design__die__area": 0,
+        "synth__design__core__area": 0,
+        "synth__design__instance__count": 274072,
+        "synth__design__instance__area": 81366,
+        "synth__design__instance__count__stdcell": 274054,
+        "synth__design__instance__area__stdcell": 33565.8,
+        "synth__design__instance__count__macros": 18,
+        "synth__design__instance__area__macros": 47800.2,
+        "synth__design__instance__count__padcells": 0,
+        "synth__design__instance__area__padcells": 0,
+        "synth__design__instance__count__cover": 0,
+        "synth__design__instance__area__cover": 0,
+        "synth__design__rows": 0,
+        "synth__design__sites": 0,
+        "synth__flow__warnings__count": 11,
+        "synth__flow__errors__count": 0,
+        "synth__flow__warnings__count:ODB-1220": 1,
+        "synth__flow__warnings__count:STA-1212": 1001,
+        "synth__flow__warnings__type_count": 2
+      },
+      "setup_slack_ps": 229.022,
+      "hold_slack_ps": 19.2162,
+      "fmax_hz": 892078000.0,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "max_transition_violations": 92,
+      "max_capacitance_violations": 2,
+      "timing_at_800_mhz": {
+        "setup_slack_ps": 129.02168274249374,
+        "hold_slack_ps": 19.216156520630417,
+        "max_transition_violations": 92
+      },
+      "global_route_overflow_tracks": 0,
+      "memory_peaks_aggregate_rss_kib": {
+        "grt": 5377760,
+        "finish": 5978264
+      },
+      "route_violations": 2557,
+      "artifact_sha256": {
+        "6_final.gds": "a658d4322cadeaca4e01582746ff50d9fe071d4aaed5a581842c43c75b368fcb",
+        "6_final.def": "f4d9cea0cd218dc84ba14b34c144cec51d6289d94e0d7de05de54124df3bccd2",
+        "6_final.spef": "465ef673d8fca35179309d5ed32c2221ea89ea497d3141e0d8e5c0b9a29da235"
+      },
+      "mapped_rtl_source_sha256": "09daa2240cfa2bd6314fe89c5c2eed08df3fdd068a52e4301f82ded5a28ca95a"
+    },
+    "route_iteration_markers": [
+      130881,
+      29460,
+      23203,
+      4883,
+      4050,
+      3872,
+      3773,
+      3595,
+      3412,
+      3310,
+      3104,
+      2937,
+      2557
+    ],
+    "route_aggregate_rss_peak_kib": 5978264,
+    "route_markers_by_type": {
+      "Metal Spacing": 229,
+      "Short": 800,
+      "Lef58EolKeepOut": 1071,
+      "Lef58SpacingEndOfLine": 259,
+      "Cut Short": 21,
+      "Lef58CutSpacingTable": 177
+    },
+    "route_marker_bounds_um": [
+      226.854,
+      401.424,
+      266.072,
+      417.12
+    ],
+    "tile_gemm1024_performance_at_reference_clock": {
+      "dense": {
+        "tile_peak_tops": 0.7585185215494089,
+        "tile_sustained_tops": 0.6311503554662684,
+        "tile_sustained_tops_per_w": 4.027626351773245,
+        "tile_sustained_tops_per_mm2": 3.4545722795088585
+      },
+      "sparse": {
+        "tile_peak_tops": 1.5170370430988178,
+        "tile_sustained_tops": 1.0838300096371623,
+        "tile_sustained_tops_per_w": 6.916358788124908,
+        "tile_sustained_tops_per_mm2": 5.932293429869525
+      }
+    },
+    "board_budget_w": 2.45,
+    "gemm1024_with_memory_standby": {
+      "dense": {
+        "32": {
+          "tiles": 32,
+          "tile_die_sum_mm2": 5.8464,
+          "l2_macro_footprint_mm2": 0.201096,
+          "external_ops_per_byte": 240.94117647058823,
+          "nominal_peak_tops": 24.272592689581085,
+          "nominal_rtl_tops": 20.19681137492059,
+          "nominal_l2_roof_tops": 36.40888903437163,
+          "lpddr_roof_tops": 7.710117647058824,
+          "tile_clock_mhz": 58.844166250330325,
+          "limiting_clock_factor": "board_power",
+          "lpddr_gb_s": 6.658999211173041,
+          "tops": 1.6044271040567517,
+          "board_w": 2.45,
+          "tops_per_w": 0.6548682057374496,
+          "power_rails_w": {
+            "shared_system_static_w": 0.54,
+            "tile_leakage_w": 0.07540075488,
+            "tile_dynamic_w": 0.39236569110344016,
+            "l2_static_w": 0.019280799424,
+            "l2_dynamic_w": 0.015406507844705751,
+            "lpddr_transfer_w": 1.0654398737876865,
+            "lpddr_phy_awake_above_base_w": 0.04369968232332309,
+            "noc_dynamic_w": 0.004406690636844481
+          }
+        },
+        "64": {
+          "tiles": 64,
+          "tile_die_sum_mm2": 11.6928,
+          "l2_macro_footprint_mm2": 0.201096,
+          "external_ops_per_byte": 240.94117647058823,
+          "nominal_peak_tops": 48.54518537916217,
+          "nominal_rtl_tops": 40.39362274984118,
+          "nominal_l2_roof_tops": 36.40888903437163,
+          "lpddr_roof_tops": 7.710117647058824,
+          "tile_clock_mhz": 30.305545462549457,
+          "limiting_clock_factor": "board_power",
+          "lpddr_gb_s": 6.182331274360089,
+          "tops": 1.489578170575231,
+          "board_w": 2.45,
+          "tops_per_w": 0.6079910900307064,
+          "power_rails_w": {
+            "shared_system_static_w": 0.54,
+            "tile_leakage_w": 0.15080150976,
+            "tile_dynamic_w": 0.4041473283551942,
+            "l2_static_w": 0.019280799424,
+            "l2_dynamic_w": 0.007934560954107052,
+            "lpddr_transfer_w": 0.9891730038976143,
+            "lpddr_phy_awake_above_base_w": 0.040571548987988086,
+            "noc_dynamic_w": 0.004091248621096354
+          }
+        }
+      },
+      "sparse": {
+        "32": {
+          "tiles": 32,
+          "tile_die_sum_mm2": 5.8464,
+          "l2_macro_footprint_mm2": 0.201096,
+          "external_ops_per_byte": 256.0,
+          "nominal_peak_tops": 48.54518537916217,
+          "nominal_rtl_tops": 34.68256030838919,
+          "nominal_l2_roof_tops": 40.960000163668084,
+          "lpddr_roof_tops": 8.192,
+          "tile_clock_mhz": 40.56019201736364,
+          "limiting_clock_factor": "board_power",
+          "lpddr_gb_s": 7.418309590587512,
+          "tops": 1.899087255190403,
+          "board_w": 2.45,
+          "tops_per_w": 0.7751376551797563,
+          "power_rails_w": {
+            "shared_system_static_w": 0.54,
+            "tile_leakage_w": 0.07540075488,
+            "tile_dynamic_w": 0.2704503910290646,
+            "l2_static_w": 0.019280799424,
+            "l2_dynamic_w": 0.010619420009112231,
+            "lpddr_transfer_w": 1.1869295344940018,
+            "lpddr_phy_awake_above_base_w": 0.04868265668823055,
+            "noc_dynamic_w": 0.004636443475590881
+          }
+        },
+        "64": {
+          "tiles": 64,
+          "tile_die_sum_mm2": 11.6928,
+          "l2_macro_footprint_mm2": 0.201096,
+          "external_ops_per_byte": 256.0,
+          "nominal_peak_tops": 97.09037075832434,
+          "nominal_rtl_tops": 69.36512061677838,
+          "nominal_l2_roof_tops": 40.960000163668084,
+          "lpddr_roof_tops": 8.192,
+          "tile_clock_mhz": 29.08701560671662,
+          "limiting_clock_factor": "board_power",
+          "lpddr_gb_s": 6.282795371050789,
+          "tops": 1.6083956149890022,
+          "board_w": 2.45,
+          "tops_per_w": 0.65648800611796,
+          "power_rails_w": {
+            "shared_system_static_w": 0.54,
+            "tile_leakage_w": 0.15080150976,
+            "tile_dynamic_w": 0.38789731278083495,
+            "l2_static_w": 0.019280799424,
+            "l2_dynamic_w": 0.007615526953301724,
+            "lpddr_transfer_w": 1.0052472593681263,
+            "lpddr_phy_awake_above_base_w": 0.04123084462252081,
+            "noc_dynamic_w": 0.003926747091216236
+          }
+        }
+      }
+    },
+    "sparse_resident_ffn_with_memory_standby": {
+      "32": {
+        "tiles": 32,
+        "tile_die_sum_mm2": 5.8464,
+        "l2_macro_footprint_mm2": 0.248577,
+        "external_ops_per_byte": 120.1760391198044,
+        "nominal_peak_tops": 48.54518537916217,
+        "nominal_rtl_tops": 14.61207225992418,
+        "nominal_l2_roof_tops": 30.18932833560181,
+        "lpddr_roof_tops": 3.845633251833741,
+        "tile_clock_mhz": 44.184662642649755,
+        "limiting_clock_factor": "board_power",
+        "lpddr_gb_s": 7.2526920122845375,
+        "tops": 0.8715997989921994,
+        "board_w": 2.4500000000000006,
+        "tops_per_w": 0.355755019996816,
+        "power_rails_w": {
+          "shared_system_static_w": 0.54,
+          "tile_leakage_w": 0.07540075488,
+          "tile_dynamic_w": 0.29461791709655344,
+          "l2_static_w": 0.021472099288,
+          "l2_dynamic_w": 0.013595603181279775,
+          "lpddr_transfer_w": 1.160430721965526,
+          "lpddr_phy_awake_above_base_w": 0.04759579133061728,
+          "noc_dynamic_w": 0.0028871122580237576
+        }
+      },
+      "64": {
+        "tiles": 64,
+        "tile_die_sum_mm2": 11.6928,
+        "l2_macro_footprint_mm2": 0.248577,
+        "external_ops_per_byte": 120.1760391198044,
+        "nominal_peak_tops": 97.09037075832434,
+        "nominal_rtl_tops": 29.22414451984836,
+        "nominal_l2_roof_tops": 30.18932833560181,
+        "lpddr_roof_tops": 3.845633251833741,
+        "tile_clock_mhz": 21.090169206663138,
+        "limiting_clock_factor": "board_power",
+        "lpddr_gb_s": 6.923692186131945,
+        "tops": 0.8320619030140767,
+        "board_w": 2.45,
+        "tops_per_w": 0.33961710327105166,
+        "power_rails_w": {
+          "shared_system_static_w": 0.54,
+          "tile_leakage_w": 0.15080150976,
+          "tile_dynamic_w": 0.2812533287006823,
+          "l2_static_w": 0.021472099288,
+          "l2_dynamic_w": 0.006489436705194288,
+          "lpddr_transfer_w": 1.1077907497811113,
+          "lpddr_phy_awake_above_base_w": 0.0454367299714909,
+          "noc_dynamic_w": 0.0027561457935214775
+        }
+      }
+    },
+    "klayout_diagnostic": {
+      "rule": "GATE.ACTIVE.S.4",
+      "items": 0,
+      "report_sha256": "0f3fdec51aa3c3fcef4e4a631f13592de4c2ee10790009707964c5f61fbeae01"
+    }
   }
 }

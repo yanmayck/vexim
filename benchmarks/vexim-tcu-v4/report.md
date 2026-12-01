@@ -36,7 +36,7 @@ O ganho vem do reuso oito vezes maior na fronteira LPDDR5. O DMA local continua 
 
 O tile passou pela rota global em ASAP7 com 374.995 células padrão, 16 macros de SRAM e die de **0,1827 mm²**, 23,4% maior que o da v4.1. A rota global terminou com zero excesso de capacidade, pico agregado de 5,82 GiB e Fmax estimado de 758,60 MHz. O TritonRoute gravou um checkpoint com GDS e SPEF após a extração RC. O processo de rota detalhada teve pico agregado de **7,39 GiB** e deixou 35 marcações, incluindo 28 curtos, seis violações de espaçamento metálico e uma de espaçamento de fim de linha. Os hashes do GDS, DEF e SPEF estão na evidência. [Medições físicas e projeção](evidence/v42-physical.json)
 
-Com o SPEF, o Fmax estimado com todas as portas no SDC foi de **679,58 MHz**. A 1,35 ns, o OpenSTA encontrou 25 violações de setup, zero de hold, 92 de transição e três de capacitância. As piores folgas foram −121,50 ps de setup e +16,79 ps de hold. O pior caminho parte de `rst` e termina em `row_enable[3]`. Em uma análise que exclui apenas 19 saídas de diagnóstico, o pior caminho funcional passou de `out_col[1]` a `out_data[428]`, com folga de setup de −72,59 ps e Fmax reportado de **702,94 MHz** no SDC de 1,35 ns. A meta de 740–800 MHz e o fechamento sem violações continuam pendentes. [Comando da análise funcional](physical/timing-functional.tcl)
+Com o SPEF, o Fmax estimado com todas as portas no SDC foi de **679,58 MHz**. A 1,35 ns, o OpenSTA encontrou 25 violações de setup, zero de hold, 92 de transição e três de capacitância. As piores folgas foram −121,50 ps de setup e +16,79 ps de hold. O pior caminho parte de `rst` e termina em `row_enable[3]`. Em uma análise que exclui apenas 19 saídas de diagnóstico, o pior caminho funcional passou de `out_col[1]` a `out_data[428]`, com folga de setup de −72,59 ps e Fmax reportado de **702,94 MHz** no SDC de 1,35 ns. A meta de 740–800 MHz ficou em aberto para este layout. [Comando da análise funcional](physical/timing-functional.tcl)
 
 O diagnóstico independente do KLayout voltou a encontrar uma marcação `GATE.ACTIVE.S.4` dentro da célula de biblioteca `AO211x2_ASAP7_75t_R`, com 5 nm de espaçamento ante o mínimo de 9 nm. O diagnóstico cobre essa regra. As SRAMs do fluxo usam modelos preditivos de LEF e Liberty. [Resultado do diagnóstico](evidence/v42-base-gate-active.lyrdb)
 
@@ -164,9 +164,22 @@ O OpenSTA usa o clock ideal de 740,74 MHz, atividade de 0,10 por ciclo e duty de
 
 A configuração física dessa variante pede 12 µm de canal completo entre macros e exclui `AO211x2_ASAP7*` do mapeamento e dos reparos. O espaçamento visa o corredor com as seis marcações, e a exclusão visa a violação encontrada no GDS da célula de biblioteca. A síntese mapeou **274.054 células padrão** (16,1% abaixo do dreno original em registradores) e 18 macros de SRAM, somando **0,08137 mm² de área mapeada**, sem instâncias `AO211x2_ASAP7*`. Com a mesma anotação de atividade da tabela acima, o OpenSTA estimou **98,54 mW** antes da CTS e da extração dos fios. [Contagem e potência da netlist](evidence/v42-registered-io.json)
 
-O floorplan posicionou as 18 macros com vão mínimo de 11,976 µm após ajuste à grade. A rota global terminou com **321.757 células padrão**, zero excesso de trilhas e pico de **5,13 GiB** de RSS. A STA com parasitas estimados reportou **992,61 MHz** de Fmax, +342,55 ps de setup e +20,00 ps de hold no SDC de 1,35 ns. As contagens de setup, hold, transição e capacitância foram zero nessa etapa. A rota detalhada e o SPEF determinam a frequência final dessa variante. [Métricas da rota global](evidence/v42-registered-io.json)
+O floorplan posicionou as 18 macros com vão mínimo de 11,976 µm após ajuste à grade. A rota global terminou com **321.757 células padrão**, zero excesso de trilhas e pico de **5,13 GiB** de RSS. A STA com parasitas estimados reportou **992,61 MHz** de Fmax, +342,55 ps de setup e +20,00 ps de hold no SDC de 1,35 ns. As contagens de setup, hold, transição e capacitância foram zero nessa etapa. [Métricas da rota global](evidence/v42-registered-io.json)
 
 Com os parasitas estimados da rota global, o OpenSTA calculou 135,68, **156,28** e 197,38 mW para atividades de 0,05, 0,10 e 0,20 por ciclo, com duty de 0,5. Usando a estimativa intermediária e os ciclos do dreno registrado, o modelo de repouso a 2,45 W daria 1,900 TOPS esparsos em 32 tiles e 1,610 em 64. A tabela de placa abaixo usa a potência já extraída do layout original como referência.
+
+A rota detalhada verificou conectividade e exportou GDS, DEF e SPEF. Usou **5,70 GiB** de RSS e deixou **2.557 marcações geométricas**, todas num trecho de aproximadamente 39 × 16 µm perto da entrada no topo. Com o SPEF e todas as portas no SDC, o OpenSTA calculou **892,08 MHz** de Fmax. A 740,74 MHz, as folgas foram **+229,02 ps** para setup e **+19,22 ps** para hold, com zero violações dessas duas classes. A 800 MHz, as folgas foram **+129,02 ps** e **+19,22 ps**. Ainda há 92 violações de transição e duas de capacitância no ponto de 740,74 MHz. [Medições extraídas e hashes dos três arquivos](evidence/v42-registered-io.json)
+
+O KLayout registrou zero itens no teste isolado de `GATE.ACTIVE.S.4` depois da exclusão da célula `AO211x2_ASAP7*`. O relatório do TritonRoute acima continua sendo a referência para as marcações de interconexão. [Diagnóstico da regra de biblioteca](evidence/v42-registered-io-gate-active.lyrdb)
+
+Com atividade de 0,10 por ciclo, duty de 0,5 e clock de 740,74 MHz, a potência `vectorless` pós-rota foi **156,71 mW**. O die de **0,1827 mm²** manteve 321.757 células padrão e 18 macros. A vazão sustentada combina os ciclos por malha de quatro tiles no Verilator com o clock de referência. O modo 2:4 usa operações densas equivalentes.
+
+| GEMM 1024³ por tile | Pico (TOPS) | Sustentado (TOPS) | Sustentado (TOPS/W) | Sustentado (TOPS/mm²) |
+|---|---:|---:|---:|---:|
+| INT4/E8M0 denso | 0,759 | 0,631 | 4,03 | 3,45 |
+| INT4/E8M0 2:4 | 1,517 | 1,084 | 6,92 | 5,93 |
+
+Usando a potência extraída desta variante e o mesmo orçamento de 2,45 W com repouso, o modelo projeta **1,899 TOPS** (0,775 TOPS/W, 40,56 MHz) para 32 tiles e **1,608 TOPS** (0,656 TOPS/W, 29,09 MHz) para 64 tiles no GEMM 2:4. O SwiGLU 2:4 residente fica em **0,872** e **0,832 TOPS**. As medições de timing vêm de STA em ASAP7. Os números de placa dependem dos controladores e da memória modelados abaixo.
 
 ```bash
 io=build/v42-registered-io
