@@ -1413,6 +1413,15 @@
     "standard_cells": 274054,
     "sram_macros": 18,
     "mapped_cell_area_um2": 81366,
-    "mapped_AO211x2_ASAP7_instances": 0
+    "mapped_AO211x2_ASAP7_instances": 0,
+    "pre_cts_vectorless_power": {
+      "period_ps": 1350,
+      "transitions_per_cycle": 0.1,
+      "duty": 0.5,
+      "internal_w": 0.0842623785,
+      "switching_w": 0.0119252428,
+      "leakage_w": 0.00234961207,
+      "total_w": 0.0985372365
+    }
   }
 }

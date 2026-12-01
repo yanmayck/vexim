@@ -162,15 +162,19 @@ O OpenSTA usa o clock ideal de 740,74 MHz, atividade de 0,10 por ciclo e duty de
 
 `--registered-io` insere um estágio elástico na saída de 512 bits e registra as portas de diagnóstico. A saída sustenta um beat por ciclo após o primeiro e mantém o dado enquanto o receptor estiver bloqueado. Com `--sram-drain`, o estágio acrescentou um ciclo a cada execução do GEMM 1024³. O resultado ficou em 630.091 ciclos no modo denso e 366.923 em 2:4. As 1.048.576 saídas por modo mantiveram o mesmo SHA-256, e os testes de bloqueio, MLP ONNX, QKV, FFN e outliers passaram. [Medições no Verilator](evidence/v42-registered-io.json)
 
-A configuração física dessa variante pede 12 µm de canal completo entre macros e exclui `AO211x2_ASAP7*` do mapeamento e dos reparos. O espaçamento visa o corredor com as seis marcações, e a exclusão visa a violação encontrada no GDS da célula de biblioteca. A síntese mapeou **274.054 células padrão** (16,1% abaixo do dreno original em registradores) e 18 macros de SRAM, somando **0,08137 mm² de área mapeada**, sem instâncias `AO211x2_ASAP7*`. [Contagem na evidência da variante](evidence/v42-registered-io.json)
+A configuração física dessa variante pede 12 µm de canal completo entre macros e exclui `AO211x2_ASAP7*` do mapeamento e dos reparos. O espaçamento visa o corredor com as seis marcações, e a exclusão visa a violação encontrada no GDS da célula de biblioteca. A síntese mapeou **274.054 células padrão** (16,1% abaixo do dreno original em registradores) e 18 macros de SRAM, somando **0,08137 mm² de área mapeada**, sem instâncias `AO211x2_ASAP7*`. Com a mesma anotação de atividade da tabela acima, o OpenSTA estimou **98,54 mW** antes da CTS e da extração dos fios. [Contagem e potência da netlist](evidence/v42-registered-io.json)
 
 ```bash
 io=build/v42-registered-io
-python3 "$bench/run.py" "$io" --v42 --sram-drain --registered-io --gemm1024 --fused-ffn --digits-dir "$digits"
+python3 "$bench/run.py" "$io" --v42 --sram-drain --registered-io --gemm1024 --fused-ffn
 python3 "$bench/physical/prepare.py" "$io/asap7" --orfs "$orfs" --v42 --sram-drain --registered-io
 io_tile=$(realpath "$io/asap7/tile")
 printf '%s\n' 'set_global_routing_layer_adjustment M2-M7 0.10' > "$io_tile/grt-capacity.tcl"
 "$bench/physical/run.sh" "$orfs" "$io_tile/config.mk" grt PRE_GLOBAL_ROUTE_TCL="$io_tile/grt-capacity.tcl"
+TCU4_PNR_VIRTUAL_KIB=33554432 ORFS_OPENROAD_BIN="$out/openroad-batch8" \
+  TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4 TCU4_DRT_END_ITER=12 \
+  "$bench/physical/route.sh" "$orfs" "$io_tile/config.mk"
+"$bench/physical/audit.sh" "$orfs" "$io_tile/config.mk" base power
 ```
 
 ### SwiGLU com intermediários residentes
@@ -197,6 +201,8 @@ O cenário com repouso mantém 250 mW de host e 50 mW de base para NoC. PHY e LP
 | SwiGLU 32×256×512, residente | Com repouso | 42,29 | **0,834** | **0,341** | 20,30 | 0,801 | 0,327 |
 
 A tabela usa a estimativa elétrica com SPEF do tile v4.2 como referência comum. O GEMM usa os ciclos do dreno em registradores, e o SwiGLU usa os ciclos do dreno em SRAM. Os números de placa ainda dependem da implementação dos controladores L2, PHY e NoC. [Resultados da variante SRAM, escalonamento e projeções](evidence/v42-edge.json)
+
+Com 256 operações por byte externo e 20 pJ por bit, só o tráfego do GEMM esparso consumiria 25 W para sustentar 40 TOPS. Mesmo dedicando os 2,156 W dos trilhos à transferência, o teto seria **3,45 TOPS** nessa carga. A residência do SwiGLU reduz o volume que passa por essa interface e melhora a vazão projetada de ponta a ponta.
 
 ```bash
 edge=build/v42-sram-drain
