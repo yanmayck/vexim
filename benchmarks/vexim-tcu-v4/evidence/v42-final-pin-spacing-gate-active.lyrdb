@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<report-database>
+ <description>ASAP7 GATE.ACTIVE.S.4 diagnostic</description>
+ <original-file/>
+ <generator>klayout_drc.py</generator>
+ <top-cell>vexim_tcu_v42_tile_io</top-cell>
+ <tags>
+ </tags>
+ <categories>
+  <category>
+   <name>GATE.ACTIVE.S.4</name>
+   <description>Minimum horizontal spacing of 9 nm</description>
+   <categories>
+   </categories>
+  </category>
+ </categories>
+ <cells>
+  <cell>
+   <name>vexim_tcu_v42_tile_io</name>
+   <variant/>
+   <layout-name/>
+   <references>
+   </references>
+  </cell>
+ </cells>
+ <items>
+ </items>
+</report-database>
