@@ -1,0 +1,1740 @@
+{
+  "checks": {
+    "int8_tail": {
+      "cycles": 798,
+      "dma_read_bytes": 11520,
+      "dma_write_bytes": 8192,
+      "multicast_bytes": 0,
+      "scale_bytes": 1280,
+      "core_issue_cycles": 160,
+      "enabled_row_cycles": 2972,
+      "compared_outputs": 646,
+      "lpddr_read_bytes": 11520,
+      "lpddr_write_bytes": 8192,
+      "compute_active": 160,
+      "dma_load_stall": 458,
+      "drain_stall": 150,
+      "ctrl_overhead": 30,
+      "dma_compute_overlap_cycles": 0,
+      "drain_compute_overlap_cycles": 0,
+      "retained_weight_bytes": 0,
+      "shape": [
+        17,
+        19,
+        65
+      ],
+      "rtl_submissions": 2,
+      "logical_dense_ops": 41990,
+      "dense_ops_per_cycle": 52.61904761904762,
+      "dense_ops_per_dma_byte": 2.130174512987013
+    },
+    "matched_dense": {
+      "cycles": 241,
+      "core_issue_cycles": 40,
+      "enabled_row_cycles": 769,
+      "dma_read_bytes": 2880,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 4096,
+      "lpddr_read_bytes": 2880,
+      "lpddr_write_bytes": 4096,
+      "scale_bytes": 320,
+      "base": -3,
+      "frames": 1,
+      "padded_k": 80,
+      "l2_panels": 1,
+      "panel_side": 256,
+      "l2_slot_bytes": 294912,
+      "l2_refill_bytes_per_cycle": 32,
+      "compute_active": 40,
+      "dma_load_stall": 116,
+      "drain_stall": 75,
+      "ctrl_overhead": 10,
+      "dma_compute_overlap_cycles": 0,
+      "drain_compute_overlap_cycles": 0,
+      "compared_outputs": 323,
+      "retained_weight_bytes": 0,
+      "shape": [
+        17,
+        19,
+        65
+      ],
+      "mode": "mx4",
+      "block": 16,
+      "logical_dense_ops": 41990,
+      "dense_ops_per_cycle": 174.23236514522821,
+      "dense_ops_per_dma_byte": 6.0192087155963305,
+      "active_row_fraction": 0.09971473029045644,
+      "array_utilization": 0.16597510373443983
+    },
+    "matched_sparse": {
+      "cycles": 211,
+      "core_issue_cycles": 20,
+      "enabled_row_cycles": 498,
+      "dma_read_bytes": 2560,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 4096,
+      "lpddr_read_bytes": 2560,
+      "lpddr_write_bytes": 4096,
+      "scale_bytes": 320,
+      "base": -3,
+      "frames": 1,
+      "padded_k": 80,
+      "l2_panels": 1,
+      "panel_side": 256,
+      "l2_slot_bytes": 294912,
+      "l2_refill_bytes_per_cycle": 32,
+      "compute_active": 20,
+      "dma_load_stall": 106,
+      "drain_stall": 75,
+      "ctrl_overhead": 10,
+      "dma_compute_overlap_cycles": 0,
+      "drain_compute_overlap_cycles": 0,
+      "compared_outputs": 323,
+      "retained_weight_bytes": 0,
+      "shape": [
+        17,
+        19,
+        65
+      ],
+      "mode": "mx4-2:4",
+      "block": 16,
+      "logical_dense_ops": 41990,
+      "dense_ops_per_cycle": 199.0047393364929,
+      "dense_ops_per_dma_byte": 6.30859375,
+      "active_row_fraction": 0.07375592417061612,
+      "array_utilization": 0.0947867298578199
+    },
+    "zero": {
+      "cycles": 241,
+      "core_issue_cycles": 40,
+      "enabled_row_cycles": 192,
+      "dma_read_bytes": 2880,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 4096,
+      "lpddr_read_bytes": 2880,
+      "lpddr_write_bytes": 4096,
+      "scale_bytes": 320,
+      "base": -2,
+      "frames": 1,
+      "padded_k": 80,
+      "l2_panels": 1,
+      "panel_side": 256,
+      "l2_slot_bytes": 294912,
+      "l2_refill_bytes_per_cycle": 32,
+      "compute_active": 40,
+      "dma_load_stall": 116,
+      "drain_stall": 75,
+      "ctrl_overhead": 10,
+      "dma_compute_overlap_cycles": 0,
+      "drain_compute_overlap_cycles": 0,
+      "compared_outputs": 323,
+      "retained_weight_bytes": 0,
+      "shape": [
+        17,
+        19,
+        65
+      ],
+      "mode": "mx4",
+      "block": 16,
+      "logical_dense_ops": 41990,
+      "dense_ops_per_cycle": 174.23236514522821,
+      "dense_ops_per_dma_byte": 6.0192087155963305,
+      "active_row_fraction": 0.024896265560165973,
+      "array_utilization": 0.16597510373443983
+    },
+    "gemm64_int8": {
+      "cycles": 5286,
+      "dma_read_bytes": 147456,
+      "dma_write_bytes": 32768,
+      "multicast_bytes": 0,
+      "scale_bytes": 16384,
+      "core_issue_cycles": 2048,
+      "enabled_row_cycles": 74184,
+      "compared_outputs": 8192,
+      "lpddr_read_bytes": 73728,
+      "lpddr_write_bytes": 32768,
+      "compute_active": 2048,
+      "dma_load_stall": 2612,
+      "drain_stall": 336,
+      "ctrl_overhead": 290,
+      "dma_compute_overlap_cycles": 792,
+      "drain_compute_overlap_cycles": 168,
+      "retained_weight_bytes": 0,
+      "shape": [
+        64,
+        64,
+        256
+      ],
+      "rtl_submissions": 2,
+      "logical_dense_ops": 2097152,
+      "dense_ops_per_cycle": 396.737041241014,
+      "dense_ops_per_dma_byte": 11.636363636363637
+    },
+    "gemm64_dense": {
+      "cycles": 1415,
+      "core_issue_cycles": 512,
+      "enabled_row_cycles": 18676,
+      "dma_read_bytes": 36864,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 16384,
+      "lpddr_read_bytes": 18432,
+      "lpddr_write_bytes": 16384,
+      "scale_bytes": 4096,
+      "base": 5,
+      "frames": 4,
+      "padded_k": 256,
+      "l2_panels": 1,
+      "panel_side": 256,
+      "l2_slot_bytes": 294912,
+      "l2_refill_bytes_per_cycle": 32,
+      "compute_active": 512,
+      "dma_load_stall": 654,
+      "drain_stall": 168,
+      "ctrl_overhead": 81,
+      "dma_compute_overlap_cycles": 192,
+      "drain_compute_overlap_cycles": 84,
+      "compared_outputs": 4096,
+      "retained_weight_bytes": 0,
+      "shape": [
+        64,
+        64,
+        256
+      ],
+      "mode": "mx4",
+      "block": 16,
+      "logical_dense_ops": 2097152,
+      "dense_ops_per_cycle": 1482.086219081272,
+      "dense_ops_per_dma_byte": 39.38461538461539,
+      "active_row_fraction": 0.4124558303886926,
+      "array_utilization": 0.3618374558303887
+    },
+    "gemm64_sparse": {
+      "cycles": 1095,
+      "core_issue_cycles": 256,
+      "enabled_row_cycles": 10496,
+      "dma_read_bytes": 32768,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 16384,
+      "lpddr_read_bytes": 16384,
+      "lpddr_write_bytes": 16384,
+      "scale_bytes": 4096,
+      "base": 5,
+      "frames": 4,
+      "padded_k": 256,
+      "l2_panels": 1,
+      "panel_side": 256,
+      "l2_slot_bytes": 294912,
+      "l2_refill_bytes_per_cycle": 32,
+      "compute_active": 256,
+      "dma_load_stall": 590,
+      "drain_stall": 168,
+      "ctrl_overhead": 81,
+      "dma_compute_overlap_cycles": 174,
+      "drain_compute_overlap_cycles": 78,
+      "compared_outputs": 4096,
+      "retained_weight_bytes": 0,
+      "shape": [
+        64,
+        64,
+        256
+      ],
+      "mode": "mx4-2:4",
+      "block": 16,
+      "logical_dense_ops": 2097152,
+      "dense_ops_per_cycle": 1915.207305936073,
+      "dense_ops_per_dma_byte": 42.666666666666664,
+      "active_row_fraction": 0.29954337899543376,
+      "array_utilization": 0.23378995433789954
+    },
+    "max_depth": {
+      "cycles": 4149,
+      "core_issue_cycles": 1024,
+      "enabled_row_cycles": 6177,
+      "dma_read_bytes": 73728,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 4096,
+      "lpddr_read_bytes": 73728,
+      "lpddr_write_bytes": 4096,
+      "scale_bytes": 8192,
+      "base": 7,
+      "frames": 1,
+      "padded_k": 2048,
+      "l2_panels": 1,
+      "panel_side": 128,
+      "l2_slot_bytes": 294912,
+      "l2_refill_bytes_per_cycle": 32,
+      "compute_active": 1024,
+      "dma_load_stall": 2917,
+      "drain_stall": 75,
+      "ctrl_overhead": 133,
+      "dma_compute_overlap_cycles": 0,
+      "drain_compute_overlap_cycles": 0,
+      "compared_outputs": 6,
+      "retained_weight_bytes": 0,
+      "shape": [
+        2,
+        3,
+        2047
+      ],
+      "mode": "mx4",
+      "block": 16,
+      "logical_dense_ops": 24564,
+      "dense_ops_per_cycle": 5.920462762111352,
+      "dense_ops_per_dma_byte": 0.31563527960526316,
+      "active_row_fraction": 0.046524765003615326,
+      "array_utilization": 0.2468064593878043
+    },
+    "shift_range": {
+      "cycles": 241,
+      "core_issue_cycles": 40,
+      "enabled_row_cycles": 315,
+      "dma_read_bytes": 2880,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 4096,
+      "lpddr_read_bytes": 2880,
+      "lpddr_write_bytes": 4096,
+      "scale_bytes": 320,
+      "base": 2,
+      "frames": 1,
+      "padded_k": 80,
+      "l2_panels": 1,
+      "panel_side": 256,
+      "l2_slot_bytes": 294912,
+      "l2_refill_bytes_per_cycle": 32,
+      "compute_active": 40,
+      "dma_load_stall": 116,
+      "drain_stall": 75,
+      "ctrl_overhead": 10,
+      "dma_compute_overlap_cycles": 0,
+      "drain_compute_overlap_cycles": 0,
+      "compared_outputs": 21,
+      "retained_weight_bytes": 0,
+      "shape": [
+        3,
+        7,
+        80
+      ],
+      "mode": "mx4",
+      "block": 16,
+      "logical_dense_ops": 3360,
+      "dense_ops_per_cycle": 13.941908713692946,
+      "dense_ops_per_dma_byte": 0.481651376146789,
+      "active_row_fraction": 0.040845435684647304,
+      "array_utilization": 0.16597510373443983
+    }
+  },
+  "gemm1024": {
+    "dense": {
+      "cycles": 635232,
+      "core_issue_cycles": 524288,
+      "enabled_row_cycles": 18922816,
+      "dma_read_bytes": 23592960,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 4194304,
+      "lpddr_read_bytes": 4718592,
+      "lpddr_write_bytes": 4194304,
+      "scale_bytes": 2621440,
+      "base": 4,
+      "frames": 1024,
+      "padded_k": 1024,
+      "l2_panels": 16,
+      "panel_side": 256,
+      "l2_slot_bytes": 294912,
+      "l2_refill_bytes_per_cycle": 32,
+      "compute_active": 524288,
+      "dma_load_stall": 9523,
+      "drain_stall": 31788,
+      "ctrl_overhead": 69633,
+      "dma_compute_overlap_cycles": 274164,
+      "drain_compute_overlap_cycles": 28644,
+      "compared_outputs": 1048576,
+      "retained_weight_bytes": 14155776,
+      "shape": [
+        1024,
+        1024,
+        1024
+      ],
+      "mode": "mx4",
+      "block": 16,
+      "logical_dense_ops": 2147483648,
+      "dense_ops_per_cycle": 3380.6288851947006,
+      "dense_ops_per_dma_byte": 77.28301886792453,
+      "active_row_fraction": 0.9309008362299128,
+      "array_utilization": 0.8253488489244875,
+      "output_sha256": "8ac97aa65e877cb6d56aaf08007ee576a60cabb530d220d4652e6ffd2df654af"
+    },
+    "sparse": {
+      "cycles": 372064,
+      "core_issue_cycles": 262144,
+      "enabled_row_cycles": 10551232,
+      "dma_read_bytes": 22544384,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 4194304,
+      "lpddr_read_bytes": 4194304,
+      "lpddr_write_bytes": 4194304,
+      "scale_bytes": 2621440,
+      "base": 4,
+      "frames": 1024,
+      "padded_k": 1024,
+      "l2_panels": 16,
+      "panel_side": 256,
+      "l2_slot_bytes": 294912,
+      "l2_refill_bytes_per_cycle": 32,
+      "compute_active": 262144,
+      "dma_load_stall": 8499,
+      "drain_stall": 31788,
+      "ctrl_overhead": 69633,
+      "dma_compute_overlap_cycles": 246543,
+      "drain_compute_overlap_cycles": 26598,
+      "compared_outputs": 1048576,
+      "retained_weight_bytes": 11010048,
+      "shape": [
+        1024,
+        1024,
+        1024
+      ],
+      "mode": "mx4-2:4",
+      "block": 16,
+      "logical_dense_ops": 2147483648,
+      "dense_ops_per_cycle": 5771.812505375419,
+      "dense_ops_per_dma_byte": 80.31372549019608,
+      "active_row_fraction": 0.8862077492044379,
+      "array_utilization": 0.7045669562225854,
+      "output_sha256": "8ac97aa65e877cb6d56aaf08007ee576a60cabb530d220d4652e6ffd2df654af"
+    }
+  },
+  "fused_ffn": {
+    "plan": {
+      "shape": [
+        1024,
+        1024,
+        1024
+      ],
+      "chunk_tokens": 128,
+      "scratch_bytes": 1196032,
+      "dense_weight_bytes": 1769472,
+      "sparse_weight_bytes": 1376256,
+      "stages": [
+        {
+          "name": "up",
+          "resident_a": true,
+          "resident_b": true,
+          "resident_output": true
+        },
+        {
+          "name": "gate",
+          "resident_a": true,
+          "resident_b": true,
+          "resident_output": true
+        },
+        {
+          "name": "down",
+          "resident_a": true,
+          "resident_b": true,
+          "resident_output": true
+        }
+      ],
+      "chunks": [
+        {
+          "row_offset": 0,
+          "rows": 128,
+          "padded_rows": 128,
+          "packed_input_bytes": 73728,
+          "packed_output_bytes": 73728
+        },
+        {
+          "row_offset": 128,
+          "rows": 128,
+          "padded_rows": 128,
+          "packed_input_bytes": 73728,
+          "packed_output_bytes": 73728
+        },
+        {
+          "row_offset": 256,
+          "rows": 128,
+          "padded_rows": 128,
+          "packed_input_bytes": 73728,
+          "packed_output_bytes": 73728
+        },
+        {
+          "row_offset": 384,
+          "rows": 128,
+          "padded_rows": 128,
+          "packed_input_bytes": 73728,
+          "packed_output_bytes": 73728
+        },
+        {
+          "row_offset": 512,
+          "rows": 128,
+          "padded_rows": 128,
+          "packed_input_bytes": 73728,
+          "packed_output_bytes": 73728
+        },
+        {
+          "row_offset": 640,
+          "rows": 128,
+          "padded_rows": 128,
+          "packed_input_bytes": 73728,
+          "packed_output_bytes": 73728
+        },
+        {
+          "row_offset": 768,
+          "rows": 128,
+          "padded_rows": 128,
+          "packed_input_bytes": 73728,
+          "packed_output_bytes": 73728
+        },
+        {
+          "row_offset": 896,
+          "rows": 128,
+          "padded_rows": 128,
+          "packed_input_bytes": 73728,
+          "packed_output_bytes": 73728
+        }
+      ],
+      "l2": {
+        "capacity_bytes": 4194304,
+        "panel_slot_bytes": 294912,
+        "panel_slots": 2,
+        "dense": {
+          "peak_bytes": 3555328,
+          "weight_loads": [
+            {
+              "name": "up",
+              "offset": 589824,
+              "bytes": 589824
+            },
+            {
+              "name": "gate",
+              "offset": 1179648,
+              "bytes": 589824
+            },
+            {
+              "name": "down",
+              "offset": 1769472,
+              "bytes": 589824
+            }
+          ],
+          "scratch": [
+            {
+              "first_step": 0,
+              "last_step": 2,
+              "range": {
+                "name": "activation",
+                "offset": 2433024,
+                "bytes": 73728
+              }
+            },
+            {
+              "first_step": 1,
+              "last_step": 3,
+              "range": {
+                "name": "up_i32",
+                "offset": 2506752,
+                "bytes": 524288
+              }
+            },
+            {
+              "first_step": 2,
+              "last_step": 3,
+              "range": {
+                "name": "gate_i32",
+                "offset": 3031040,
+                "bytes": 524288
+              }
+            },
+            {
+              "first_step": 3,
+              "last_step": 4,
+              "range": {
+                "name": "product",
+                "offset": 2359296,
+                "bytes": 73728
+              }
+            },
+            {
+              "first_step": 4,
+              "last_step": 5,
+              "range": {
+                "name": "output_i32",
+                "offset": 2506752,
+                "bytes": 524288
+              }
+            },
+            {
+              "first_step": 5,
+              "last_step": 6,
+              "range": {
+                "name": "packed_output",
+                "offset": 2433024,
+                "bytes": 73728
+              }
+            }
+          ]
+        },
+        "sparse": {
+          "peak_bytes": 3162112,
+          "weight_loads": [
+            {
+              "name": "up",
+              "offset": 589824,
+              "bytes": 458752
+            },
+            {
+              "name": "gate",
+              "offset": 1048576,
+              "bytes": 458752
+            },
+            {
+              "name": "down",
+              "offset": 1507328,
+              "bytes": 458752
+            }
+          ],
+          "scratch": [
+            {
+              "first_step": 0,
+              "last_step": 2,
+              "range": {
+                "name": "activation",
+                "offset": 2039808,
+                "bytes": 73728
+              }
+            },
+            {
+              "first_step": 1,
+              "last_step": 3,
+              "range": {
+                "name": "up_i32",
+                "offset": 2113536,
+                "bytes": 524288
+              }
+            },
+            {
+              "first_step": 2,
+              "last_step": 3,
+              "range": {
+                "name": "gate_i32",
+                "offset": 2637824,
+                "bytes": 524288
+              }
+            },
+            {
+              "first_step": 3,
+              "last_step": 4,
+              "range": {
+                "name": "product",
+                "offset": 1966080,
+                "bytes": 73728
+              }
+            },
+            {
+              "first_step": 4,
+              "last_step": 5,
+              "range": {
+                "name": "output_i32",
+                "offset": 2113536,
+                "bytes": 524288
+              }
+            },
+            {
+              "first_step": 5,
+              "last_step": 6,
+              "range": {
+                "name": "packed_output",
+                "offset": 2039808,
+                "bytes": 73728
+              }
+            }
+          ]
+        }
+      },
+      "chunk_schedule": [
+        {
+          "step": 0,
+          "op": "dma_load_activation",
+          "from": "lpddr5",
+          "to": "activation"
+        },
+        {
+          "step": 1,
+          "op": "up",
+          "from": "activation",
+          "to": "up_i32"
+        },
+        {
+          "step": 2,
+          "op": "gate",
+          "from": "activation",
+          "to": "gate_i32"
+        },
+        {
+          "step": 3,
+          "op": "silu_multiply_pack",
+          "from": [
+            "up_i32",
+            "gate_i32"
+          ],
+          "to": "product"
+        },
+        {
+          "step": 4,
+          "op": "down",
+          "from": "product",
+          "to": "output_i32"
+        },
+        {
+          "step": 5,
+          "op": "pack_output",
+          "from": "output_i32",
+          "to": "packed_output"
+        },
+        {
+          "step": 6,
+          "op": "dma_store_output",
+          "from": "packed_output",
+          "to": "lpddr5"
+        }
+      ]
+    },
+    "workloads": {
+      "mx4": {
+        "spill": {
+          "compute_active": 1572864,
+          "dma_load_stall": 7368,
+          "drain_stall": 96288,
+          "ctrl_overhead": 208920,
+          "logical_dense_ops": 6442450944,
+          "dma_read_bytes": 84934656,
+          "dma_write_bytes": 12582912,
+          "scale_bytes": 9437184,
+          "compared_outputs": 3145728,
+          "dma_compute_overlap_cycles": 816864,
+          "drain_compute_overlap_cycles": 85344,
+          "mode": "mx4",
+          "shape": [
+            1024,
+            1024,
+            1024
+          ],
+          "cycles": 2604288,
+          "rtl_cycles": 1885440,
+          "rtl_array_utilization": 0.8342158859470469,
+          "array_utilization": 0.6039516366853436,
+          "epilogue_cycles": 65536,
+          "lpddr_transfer_cycles": 653312,
+          "lpddr_read_bytes": 11337728,
+          "lpddr_write_bytes": 9568256,
+          "lpddr_traffic_bytes": {
+            "read": {
+              "weights": 1769472,
+              "up_gate_i32": 8388608,
+              "swiglu_payload": 589824,
+              "packed_input": 589824
+            },
+            "write": {
+              "up_i32": 4194304,
+              "gate_i32": 4194304,
+              "swiglu_payload": 589824,
+              "packed_output": 589824
+            }
+          },
+          "lpddr_ops_per_byte": 308.16300940438873,
+          "l2_epilogue_bytes": 4784128,
+          "l2_epilogue_traffic_bytes": {
+            "pack_source_read": 4194304,
+            "packed_output_write": 589824
+          },
+          "resident_bytes": 2965504,
+          "stages": {
+            "up": {
+              "compute_active": 524288,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 28311552,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 272288,
+              "drain_compute_overlap_cycles": 28448,
+              "cycles": 628480
+            },
+            "gate": {
+              "compute_active": 524288,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 28311552,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 272288,
+              "drain_compute_overlap_cycles": 28448,
+              "cycles": 628480
+            },
+            "down": {
+              "compute_active": 524288,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 28311552,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 272288,
+              "drain_compute_overlap_cycles": 28448,
+              "cycles": 628480
+            }
+          },
+          "final_outputs": 1048576,
+          "output_sha256": {
+            "up": "ef89b01beb9e9ecbd9fd2059d77b1a3633df13ce474af01965b77b50ad74ad2a",
+            "gate": "77bb5225efe6143be7f4fe159c9e17102ab6b431922d0a260d57e3fd19a8d66c",
+            "down": "56780cf674192a74e59ca71d0295ea83f1de1d3242878fc9d19bcecad0513f81",
+            "packed": "086546ed38a5a92f93901cadacb84689cbd62b6fd899862e3e4e3b1c3e9ce997"
+          }
+        },
+        "resident": {
+          "compute_active": 1572864,
+          "dma_load_stall": 7368,
+          "drain_stall": 96288,
+          "ctrl_overhead": 208920,
+          "logical_dense_ops": 6442450944,
+          "dma_read_bytes": 84934656,
+          "dma_write_bytes": 12582912,
+          "scale_bytes": 9437184,
+          "compared_outputs": 3145728,
+          "dma_compute_overlap_cycles": 816864,
+          "drain_compute_overlap_cycles": 85344,
+          "mode": "mx4",
+          "shape": [
+            1024,
+            1024,
+            1024
+          ],
+          "cycles": 2043136,
+          "rtl_cycles": 1885440,
+          "rtl_array_utilization": 0.8342158859470469,
+          "array_utilization": 0.7698283423129934,
+          "epilogue_cycles": 65536,
+          "lpddr_transfer_cycles": 92160,
+          "lpddr_read_bytes": 2359296,
+          "lpddr_write_bytes": 589824,
+          "lpddr_traffic_bytes": {
+            "read": {
+              "weights": 1769472,
+              "packed_input": 589824
+            },
+            "write": {
+              "packed_output": 589824
+            }
+          },
+          "lpddr_ops_per_byte": 2184.5333333333333,
+          "l2_epilogue_bytes": 13762560,
+          "l2_epilogue_traffic_bytes": {
+            "swiglu_source_reads": 8388608,
+            "swiglu_payload_write": 589824,
+            "pack_source_read": 4194304,
+            "packed_output_write": 589824
+          },
+          "resident_bytes": 2965504,
+          "stages": {
+            "up": {
+              "compute_active": 524288,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 28311552,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 272288,
+              "drain_compute_overlap_cycles": 28448,
+              "cycles": 628480
+            },
+            "gate": {
+              "compute_active": 524288,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 28311552,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 272288,
+              "drain_compute_overlap_cycles": 28448,
+              "cycles": 628480
+            },
+            "down": {
+              "compute_active": 524288,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 28311552,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 272288,
+              "drain_compute_overlap_cycles": 28448,
+              "cycles": 628480
+            }
+          },
+          "final_outputs": 1048576,
+          "output_sha256": {
+            "up": "ef89b01beb9e9ecbd9fd2059d77b1a3633df13ce474af01965b77b50ad74ad2a",
+            "gate": "77bb5225efe6143be7f4fe159c9e17102ab6b431922d0a260d57e3fd19a8d66c",
+            "down": "56780cf674192a74e59ca71d0295ea83f1de1d3242878fc9d19bcecad0513f81",
+            "packed": "086546ed38a5a92f93901cadacb84689cbd62b6fd899862e3e4e3b1c3e9ce997"
+          }
+        }
+      },
+      "mx4-2:4": {
+        "spill": {
+          "compute_active": 786432,
+          "dma_load_stall": 7368,
+          "drain_stall": 96288,
+          "ctrl_overhead": 208920,
+          "logical_dense_ops": 6442450944,
+          "dma_read_bytes": 78643200,
+          "dma_write_bytes": 12582912,
+          "scale_bytes": 9437184,
+          "compared_outputs": 3145728,
+          "dma_compute_overlap_cycles": 734568,
+          "drain_compute_overlap_cycles": 79248,
+          "mode": "mx4-2:4",
+          "shape": [
+            1024,
+            1024,
+            1024
+          ],
+          "cycles": 1805568,
+          "rtl_cycles": 1099008,
+          "rtl_array_utilization": 0.7155835080363382,
+          "array_utilization": 0.4355593364525734,
+          "epilogue_cycles": 65536,
+          "lpddr_transfer_cycles": 641024,
+          "lpddr_read_bytes": 10944512,
+          "lpddr_write_bytes": 9568256,
+          "lpddr_traffic_bytes": {
+            "read": {
+              "weights": 1376256,
+              "up_gate_i32": 8388608,
+              "swiglu_payload": 589824,
+              "packed_input": 589824
+            },
+            "write": {
+              "up_i32": 4194304,
+              "gate_i32": 4194304,
+              "swiglu_payload": 589824,
+              "packed_output": 589824
+            }
+          },
+          "lpddr_ops_per_byte": 314.0702875399361,
+          "l2_epilogue_bytes": 4784128,
+          "l2_epilogue_traffic_bytes": {
+            "pack_source_read": 4194304,
+            "packed_output_write": 589824
+          },
+          "resident_bytes": 2572288,
+          "stages": {
+            "up": {
+              "compute_active": 262144,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 26214400,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 244856,
+              "drain_compute_overlap_cycles": 26416,
+              "cycles": 366336
+            },
+            "gate": {
+              "compute_active": 262144,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 26214400,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 244856,
+              "drain_compute_overlap_cycles": 26416,
+              "cycles": 366336
+            },
+            "down": {
+              "compute_active": 262144,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 26214400,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 244856,
+              "drain_compute_overlap_cycles": 26416,
+              "cycles": 366336
+            }
+          },
+          "final_outputs": 1048576,
+          "output_sha256": {
+            "up": "30ff11c6f51f64a913c3d61f19f1969d34098fadf35a0b50c34d2046e7ce69c5",
+            "gate": "d90b07285f2a9566a654971d0edcf5d278ffd56ba201299ded05c8deca3fd321",
+            "down": "33237ef1267dee22c7149b3cadc7844cabba7fbcf901efcf17d9644f19259236",
+            "packed": "d2d6235c7676d90fb2c3576bd8b1e9f289941872eeca03ae9997d93342ddfd77"
+          }
+        },
+        "resident": {
+          "compute_active": 786432,
+          "dma_load_stall": 7368,
+          "drain_stall": 96288,
+          "ctrl_overhead": 208920,
+          "logical_dense_ops": 6442450944,
+          "dma_read_bytes": 78643200,
+          "dma_write_bytes": 12582912,
+          "scale_bytes": 9437184,
+          "compared_outputs": 3145728,
+          "dma_compute_overlap_cycles": 734568,
+          "drain_compute_overlap_cycles": 79248,
+          "mode": "mx4-2:4",
+          "shape": [
+            1024,
+            1024,
+            1024
+          ],
+          "cycles": 1244416,
+          "rtl_cycles": 1099008,
+          "rtl_array_utilization": 0.7155835080363382,
+          "array_utilization": 0.6319687307138449,
+          "epilogue_cycles": 65536,
+          "lpddr_transfer_cycles": 79872,
+          "lpddr_read_bytes": 1966080,
+          "lpddr_write_bytes": 589824,
+          "lpddr_traffic_bytes": {
+            "read": {
+              "weights": 1376256,
+              "packed_input": 589824
+            },
+            "write": {
+              "packed_output": 589824
+            }
+          },
+          "lpddr_ops_per_byte": 2520.6153846153848,
+          "l2_epilogue_bytes": 13762560,
+          "l2_epilogue_traffic_bytes": {
+            "swiglu_source_reads": 8388608,
+            "swiglu_payload_write": 589824,
+            "pack_source_read": 4194304,
+            "packed_output_write": 589824
+          },
+          "resident_bytes": 2572288,
+          "stages": {
+            "up": {
+              "compute_active": 262144,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 26214400,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 244856,
+              "drain_compute_overlap_cycles": 26416,
+              "cycles": 366336
+            },
+            "gate": {
+              "compute_active": 262144,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 26214400,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 244856,
+              "drain_compute_overlap_cycles": 26416,
+              "cycles": 366336
+            },
+            "down": {
+              "compute_active": 262144,
+              "dma_load_stall": 2456,
+              "drain_stall": 32096,
+              "ctrl_overhead": 69640,
+              "logical_dense_ops": 2147483648,
+              "dma_read_bytes": 26214400,
+              "dma_write_bytes": 4194304,
+              "scale_bytes": 3145728,
+              "compared_outputs": 1048576,
+              "dma_compute_overlap_cycles": 244856,
+              "drain_compute_overlap_cycles": 26416,
+              "cycles": 366336
+            }
+          },
+          "final_outputs": 1048576,
+          "output_sha256": {
+            "up": "30ff11c6f51f64a913c3d61f19f1969d34098fadf35a0b50c34d2046e7ce69c5",
+            "gate": "d90b07285f2a9566a654971d0edcf5d278ffd56ba201299ded05c8deca3fd321",
+            "down": "33237ef1267dee22c7149b3cadc7844cabba7fbcf901efcf17d9644f19259236",
+            "packed": "d2d6235c7676d90fb2c3576bd8b1e9f289941872eeca03ae9997d93342ddfd77"
+          }
+        }
+      }
+    },
+    "lpddr_bytes_per_cycle": 32,
+    "modeled_epilogue_lanes": 32
+  },
+  "outliers": {
+    "10": {
+      "int4": {
+        "mse": 11.277167719314273,
+        "cosine": 0.9269018589793262
+      },
+      "int8": {
+        "mse": 0.034301026787628336,
+        "cosine": 0.9997593014382876
+      },
+      "mx4-16": {
+        "mse": 2.4707981163809136,
+        "cosine": 0.9825534002772845,
+        "cycles": 1415,
+        "core_issue_cycles": 512,
+        "enabled_row_cycles": 14220,
+        "dma_read_bytes": 36864,
+        "multicast_bytes": 0,
+        "dma_write_bytes": 16384,
+        "lpddr_read_bytes": 18432,
+        "lpddr_write_bytes": 16384,
+        "scale_bytes": 4096,
+        "base": -7,
+        "frames": 4,
+        "padded_k": 256,
+        "l2_panels": 1,
+        "panel_side": 256,
+        "l2_slot_bytes": 294912,
+        "l2_refill_bytes_per_cycle": 32,
+        "compute_active": 512,
+        "dma_load_stall": 654,
+        "drain_stall": 168,
+        "ctrl_overhead": 81,
+        "dma_compute_overlap_cycles": 192,
+        "drain_compute_overlap_cycles": 84,
+        "compared_outputs": 2304,
+        "retained_weight_bytes": 0,
+        "shape": [
+          48,
+          48,
+          256
+        ],
+        "mode": "mx4",
+        "block": 16,
+        "logical_dense_ops": 1179648,
+        "dense_ops_per_cycle": 833.6734982332156,
+        "dense_ops_per_dma_byte": 22.153846153846153,
+        "active_row_fraction": 0.31404593639575973,
+        "array_utilization": 0.3618374558303887
+      },
+      "mx4-2:4-16": {
+        "mse": 12.785450814249309,
+        "cosine": 0.9060194982519921,
+        "cycles": 1095,
+        "core_issue_cycles": 256,
+        "enabled_row_cycles": 8344,
+        "dma_read_bytes": 32768,
+        "multicast_bytes": 0,
+        "dma_write_bytes": 16384,
+        "lpddr_read_bytes": 16384,
+        "lpddr_write_bytes": 16384,
+        "scale_bytes": 4096,
+        "base": -7,
+        "frames": 4,
+        "padded_k": 256,
+        "l2_panels": 1,
+        "panel_side": 256,
+        "l2_slot_bytes": 294912,
+        "l2_refill_bytes_per_cycle": 32,
+        "compute_active": 256,
+        "dma_load_stall": 590,
+        "drain_stall": 168,
+        "ctrl_overhead": 81,
+        "dma_compute_overlap_cycles": 174,
+        "drain_compute_overlap_cycles": 78,
+        "compared_outputs": 2304,
+        "retained_weight_bytes": 0,
+        "shape": [
+          48,
+          48,
+          256
+        ],
+        "mode": "mx4-2:4",
+        "block": 16,
+        "logical_dense_ops": 1179648,
+        "dense_ops_per_cycle": 1077.304109589041,
+        "dense_ops_per_dma_byte": 24.0,
+        "active_row_fraction": 0.23812785388127855,
+        "array_utilization": 0.23378995433789954
+      }
+    },
+    "20": {
+      "int4": {
+        "mse": 26.821158694095693,
+        "cosine": 0.9283886489554243
+      },
+      "int8": {
+        "mse": 0.13443445179255922,
+        "cosine": 0.9996445017603229
+      },
+      "mx4-16": {
+        "mse": 5.606157005011132,
+        "cosine": 0.9850654331330444,
+        "cycles": 1415,
+        "core_issue_cycles": 512,
+        "enabled_row_cycles": 13638,
+        "dma_read_bytes": 36864,
+        "multicast_bytes": 0,
+        "dma_write_bytes": 16384,
+        "lpddr_read_bytes": 18432,
+        "lpddr_write_bytes": 16384,
+        "scale_bytes": 4096,
+        "base": -7,
+        "frames": 4,
+        "padded_k": 256,
+        "l2_panels": 1,
+        "panel_side": 256,
+        "l2_slot_bytes": 294912,
+        "l2_refill_bytes_per_cycle": 32,
+        "compute_active": 512,
+        "dma_load_stall": 654,
+        "drain_stall": 168,
+        "ctrl_overhead": 81,
+        "dma_compute_overlap_cycles": 192,
+        "drain_compute_overlap_cycles": 84,
+        "compared_outputs": 2304,
+        "retained_weight_bytes": 0,
+        "shape": [
+          48,
+          48,
+          256
+        ],
+        "mode": "mx4",
+        "block": 16,
+        "logical_dense_ops": 1179648,
+        "dense_ops_per_cycle": 833.6734982332156,
+        "dense_ops_per_dma_byte": 22.153846153846153,
+        "active_row_fraction": 0.3011925795053004,
+        "array_utilization": 0.3618374558303887
+      },
+      "mx4-2:4-16": {
+        "mse": 36.27556520111706,
+        "cosine": 0.8990717661972975,
+        "cycles": 1095,
+        "core_issue_cycles": 256,
+        "enabled_row_cycles": 8118,
+        "dma_read_bytes": 32768,
+        "multicast_bytes": 0,
+        "dma_write_bytes": 16384,
+        "lpddr_read_bytes": 16384,
+        "lpddr_write_bytes": 16384,
+        "scale_bytes": 4096,
+        "base": -7,
+        "frames": 4,
+        "padded_k": 256,
+        "l2_panels": 1,
+        "panel_side": 256,
+        "l2_slot_bytes": 294912,
+        "l2_refill_bytes_per_cycle": 32,
+        "compute_active": 256,
+        "dma_load_stall": 590,
+        "drain_stall": 168,
+        "ctrl_overhead": 81,
+        "dma_compute_overlap_cycles": 174,
+        "drain_compute_overlap_cycles": 78,
+        "compared_outputs": 2304,
+        "retained_weight_bytes": 0,
+        "shape": [
+          48,
+          48,
+          256
+        ],
+        "mode": "mx4-2:4",
+        "block": 16,
+        "logical_dense_ops": 1179648,
+        "dense_ops_per_cycle": 1077.304109589041,
+        "dense_ops_per_dma_byte": 24.0,
+        "active_row_fraction": 0.23167808219178082,
+        "array_utilization": 0.23378995433789954
+      }
+    },
+    "30": {
+      "int4": {
+        "mse": 35.83945342400196,
+        "cosine": 0.9529205719312425
+      },
+      "int8": {
+        "mse": 0.3104764052320947,
+        "cosine": 0.9995982080885641
+      },
+      "mx4-16": {
+        "mse": 10.294019650395704,
+        "cosine": 0.9865888890648656,
+        "cycles": 1415,
+        "core_issue_cycles": 512,
+        "enabled_row_cycles": 13248,
+        "dma_read_bytes": 36864,
+        "multicast_bytes": 0,
+        "dma_write_bytes": 16384,
+        "lpddr_read_bytes": 18432,
+        "lpddr_write_bytes": 16384,
+        "scale_bytes": 4096,
+        "base": -7,
+        "frames": 4,
+        "padded_k": 256,
+        "l2_panels": 1,
+        "panel_side": 256,
+        "l2_slot_bytes": 294912,
+        "l2_refill_bytes_per_cycle": 32,
+        "compute_active": 512,
+        "dma_load_stall": 654,
+        "drain_stall": 168,
+        "ctrl_overhead": 81,
+        "dma_compute_overlap_cycles": 192,
+        "drain_compute_overlap_cycles": 84,
+        "compared_outputs": 2304,
+        "retained_weight_bytes": 0,
+        "shape": [
+          48,
+          48,
+          256
+        ],
+        "mode": "mx4",
+        "block": 16,
+        "logical_dense_ops": 1179648,
+        "dense_ops_per_cycle": 833.6734982332156,
+        "dense_ops_per_dma_byte": 22.153846153846153,
+        "active_row_fraction": 0.29257950530035337,
+        "array_utilization": 0.3618374558303887
+      },
+      "mx4-2:4-16": {
+        "mse": 73.61766454994898,
+        "cosine": 0.8997292628844363,
+        "cycles": 1095,
+        "core_issue_cycles": 256,
+        "enabled_row_cycles": 7948,
+        "dma_read_bytes": 32768,
+        "multicast_bytes": 0,
+        "dma_write_bytes": 16384,
+        "lpddr_read_bytes": 16384,
+        "lpddr_write_bytes": 16384,
+        "scale_bytes": 4096,
+        "base": -7,
+        "frames": 4,
+        "padded_k": 256,
+        "l2_panels": 1,
+        "panel_side": 256,
+        "l2_slot_bytes": 294912,
+        "l2_refill_bytes_per_cycle": 32,
+        "compute_active": 256,
+        "dma_load_stall": 590,
+        "drain_stall": 168,
+        "ctrl_overhead": 81,
+        "dma_compute_overlap_cycles": 174,
+        "drain_compute_overlap_cycles": 78,
+        "compared_outputs": 2304,
+        "retained_weight_bytes": 0,
+        "shape": [
+          48,
+          48,
+          256
+        ],
+        "mode": "mx4-2:4",
+        "block": 16,
+        "logical_dense_ops": 1179648,
+        "dense_ops_per_cycle": 1077.304109589041,
+        "dense_ops_per_dma_byte": 24.0,
+        "active_row_fraction": 0.22682648401826483,
+        "array_utilization": 0.23378995433789954
+      }
+    }
+  },
+  "digits_onnx_sha256": "47fbec7c03c88bac34e4887e29c9256a0bf5b5686064cbb7f271071f94ae4cf0",
+  "digits": {
+    "onnx_reference": {
+      "hits": 348,
+      "samples": 360
+    },
+    "split-int8": {
+      "hits": 348,
+      "samples": 360,
+      "identical_logits": 3600,
+      "mse": 0.0,
+      "cosine": 0.9999999999999999,
+      "cycles": 10780,
+      "logical_dense_ops": 3409920,
+      "dma_read_bytes": 221184,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 294912,
+      "scale_bytes": 24576,
+      "core_issue_cycles": 4608,
+      "enabled_row_cycles": 145786,
+      "compared_outputs": 53280,
+      "dense_ops_per_cycle": 316.3191094619666,
+      "dense_ops_per_dma_byte": 6.607142857142857
+    },
+    "int4": {
+      "hits": 337,
+      "samples": 360,
+      "identical_logits": 270,
+      "mse": 27.87611111111111,
+      "cosine": 0.972585090648817,
+      "cycles": 0,
+      "logical_dense_ops": 0,
+      "dma_read_bytes": 0,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 0,
+      "scale_bytes": 0,
+      "core_issue_cycles": 0,
+      "enabled_row_cycles": 0,
+      "compared_outputs": 0
+    },
+    "mx4-16": {
+      "hits": 337,
+      "samples": 360,
+      "identical_logits": 262,
+      "mse": 29.94527777777778,
+      "cosine": 0.968214879593239,
+      "cycles": 3370,
+      "logical_dense_ops": 3409920,
+      "dma_read_bytes": 55296,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 147456,
+      "scale_bytes": 6144,
+      "core_issue_cycles": 1152,
+      "enabled_row_cycles": 34714,
+      "compared_outputs": 26640,
+      "dense_ops_per_cycle": 1011.8456973293769,
+      "dense_ops_per_dma_byte": 16.818181818181817
+    },
+    "mx4-2:4-16": {
+      "hits": 321,
+      "samples": 360,
+      "identical_logits": 108,
+      "mse": 98.24805555555555,
+      "cosine": 0.8935980291956541,
+      "cycles": 3126,
+      "logical_dense_ops": 3409920,
+      "dma_read_bytes": 52224,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 147456,
+      "scale_bytes": 6144,
+      "core_issue_cycles": 576,
+      "enabled_row_cycles": 23727,
+      "compared_outputs": 26640,
+      "dense_ops_per_cycle": 1090.8253358925144,
+      "dense_ops_per_dma_byte": 17.076923076923077
+    },
+    "int8-hidden": {
+      "hits": 341,
+      "samples": 360,
+      "identical_logits": 314,
+      "mse": 23.75777777777778,
+      "cosine": 0.9748615766024116,
+      "cycles": 7987,
+      "logical_dense_ops": 3409920,
+      "dma_read_bytes": 165888,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 245760,
+      "scale_bytes": 18432,
+      "core_issue_cycles": 3456,
+      "enabled_row_cycles": 109428,
+      "compared_outputs": 49680,
+      "dense_ops_per_cycle": 426.93376737197946,
+      "dense_ops_per_dma_byte": 8.283582089552239
+    },
+    "int8-logits": {
+      "hits": 345,
+      "samples": 360,
+      "identical_logits": 657,
+      "mse": 6.129166666666666,
+      "cosine": 0.9936178398714226,
+      "cycles": 6163,
+      "logical_dense_ops": 3409920,
+      "dma_read_bytes": 110592,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 196608,
+      "scale_bytes": 12288,
+      "core_issue_cycles": 2304,
+      "enabled_row_cycles": 71046,
+      "compared_outputs": 30240,
+      "dense_ops_per_cycle": 553.2889826383255,
+      "dense_ops_per_dma_byte": 11.1
+    }
+  },
+  "transformer": {
+    "int8-16": {
+      "mse": 0.0,
+      "cosine": 1.0000000000000002,
+      "cycles": 11984,
+      "logical_dense_ops": 2359296,
+      "dma_read_bytes": 294912,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 229376,
+      "scale_bytes": 32768,
+      "core_issue_cycles": 4096,
+      "enabled_row_cycles": 83040,
+      "compared_outputs": 32256,
+      "dense_ops_per_cycle": 196.87049399198932,
+      "dense_ops_per_dma_byte": 4.5
+    },
+    "int4-16": {
+      "mse": 0.6840277777777778,
+      "cosine": 0.9995771024587813,
+      "cycles": 0,
+      "logical_dense_ops": 0,
+      "dma_read_bytes": 0,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 0,
+      "scale_bytes": 0,
+      "core_issue_cycles": 0,
+      "enabled_row_cycles": 0,
+      "compared_outputs": 0
+    },
+    "mx4-16": {
+      "mse": 0.7174479166666666,
+      "cosine": 0.9995559714315657,
+      "cycles": 3622,
+      "logical_dense_ops": 2359296,
+      "dma_read_bytes": 73728,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 114688,
+      "scale_bytes": 8192,
+      "core_issue_cycles": 1024,
+      "enabled_row_cycles": 23300,
+      "compared_outputs": 16128,
+      "dense_ops_per_cycle": 651.3793484262839,
+      "dense_ops_per_dma_byte": 12.521739130434783
+    },
+    "mx4-2:4-16": {
+      "mse": 1.8871527777777777,
+      "cosine": 0.9988326155543052,
+      "cycles": 3178,
+      "logical_dense_ops": 2359296,
+      "dma_read_bytes": 65536,
+      "multicast_bytes": 0,
+      "dma_write_bytes": 114688,
+      "scale_bytes": 8192,
+      "core_issue_cycles": 512,
+      "enabled_row_cycles": 14636,
+      "compared_outputs": 16128,
+      "dense_ops_per_cycle": 742.3838892385148,
+      "dense_ops_per_dma_byte": 13.090909090909092
+    }
+  },
+  "timing_comparison": {
+    "initial_gemm1024": {
+      "dense": {
+        "cycles": 646485,
+        "core_issue_cycles": 524288,
+        "enabled_row_cycles": 18922816,
+        "dma_read_bytes": 37748736,
+        "multicast_bytes": 0,
+        "dma_write_bytes": 4194304,
+        "lpddr_read_bytes": 4718592,
+        "lpddr_write_bytes": 4194304,
+        "scale_bytes": 4194304,
+        "base": 4,
+        "frames": 1024,
+        "padded_k": 1024,
+        "l2_panels": 16,
+        "panel_side": 256,
+        "l2_slot_bytes": 294912,
+        "l2_refill_bytes_per_cycle": 32,
+        "compute_active": 524288,
+        "dma_load_stall": 9523,
+        "drain_stall": 43041,
+        "ctrl_overhead": 69633,
+        "dma_compute_overlap_cycles": 274164,
+        "drain_compute_overlap_cycles": 25575,
+        "compared_outputs": 1048576,
+        "shape": [
+          1024,
+          1024,
+          1024
+        ],
+        "mode": "mx4",
+        "block": 16,
+        "logical_dense_ops": 2147483648,
+        "dense_ops_per_cycle": 3321.7841837010915,
+        "dense_ops_per_dma_byte": 51.2,
+        "active_row_fraction": 0.9146971700812857,
+        "array_utilization": 0.8109824667238993
+      },
+      "sparse": {
+        "cycles": 383317,
+        "core_issue_cycles": 262144,
+        "enabled_row_cycles": 10551232,
+        "dma_read_bytes": 33554432,
+        "multicast_bytes": 0,
+        "dma_write_bytes": 4194304,
+        "lpddr_read_bytes": 4194304,
+        "lpddr_write_bytes": 4194304,
+        "scale_bytes": 4194304,
+        "base": 4,
+        "frames": 1024,
+        "padded_k": 1024,
+        "l2_panels": 16,
+        "panel_side": 256,
+        "l2_slot_bytes": 294912,
+        "l2_refill_bytes_per_cycle": 32,
+        "compute_active": 262144,
+        "dma_load_stall": 8499,
+        "drain_stall": 43041,
+        "ctrl_overhead": 69633,
+        "dma_compute_overlap_cycles": 246543,
+        "drain_compute_overlap_cycles": 23529,
+        "compared_outputs": 1048576,
+        "shape": [
+          1024,
+          1024,
+          1024
+        ],
+        "mode": "mx4-2:4",
+        "block": 16,
+        "logical_dense_ops": 2147483648,
+        "dense_ops_per_cycle": 5602.369965328958,
+        "dense_ops_per_dma_byte": 56.888888888888886,
+        "active_row_fraction": 0.8601914342437199,
+        "array_utilization": 0.68388305240832
+      }
+    },
+    "overlapped_drain_before_local_weight_retention": {
+      "dense": {
+        "cycles": 635232,
+        "core_issue_cycles": 524288,
+        "enabled_row_cycles": 18922816,
+        "dma_read_bytes": 37748736,
+        "multicast_bytes": 0,
+        "dma_write_bytes": 4194304,
+        "lpddr_read_bytes": 4718592,
+        "lpddr_write_bytes": 4194304,
+        "scale_bytes": 4194304,
+        "base": 4,
+        "frames": 1024,
+        "padded_k": 1024,
+        "l2_panels": 16,
+        "panel_side": 256,
+        "l2_slot_bytes": 294912,
+        "l2_refill_bytes_per_cycle": 32,
+        "compute_active": 524288,
+        "dma_load_stall": 9523,
+        "drain_stall": 31788,
+        "ctrl_overhead": 69633,
+        "dma_compute_overlap_cycles": 274164,
+        "drain_compute_overlap_cycles": 28644,
+        "compared_outputs": 1048576,
+        "shape": [
+          1024,
+          1024,
+          1024
+        ],
+        "mode": "mx4",
+        "block": 16,
+        "logical_dense_ops": 2147483648,
+        "dense_ops_per_cycle": 3380.6288851947006,
+        "dense_ops_per_dma_byte": 51.2,
+        "active_row_fraction": 0.9309008362299128,
+        "array_utilization": 0.8253488489244875
+      },
+      "sparse": {
+        "cycles": 372064,
+        "core_issue_cycles": 262144,
+        "enabled_row_cycles": 10551232,
+        "dma_read_bytes": 33554432,
+        "multicast_bytes": 0,
+        "dma_write_bytes": 4194304,
+        "lpddr_read_bytes": 4194304,
+        "lpddr_write_bytes": 4194304,
+        "scale_bytes": 4194304,
+        "base": 4,
+        "frames": 1024,
+        "padded_k": 1024,
+        "l2_panels": 16,
+        "panel_side": 256,
+        "l2_slot_bytes": 294912,
+        "l2_refill_bytes_per_cycle": 32,
+        "compute_active": 262144,
+        "dma_load_stall": 8499,
+        "drain_stall": 31788,
+        "ctrl_overhead": 69633,
+        "dma_compute_overlap_cycles": 246543,
+        "drain_compute_overlap_cycles": 26598,
+        "compared_outputs": 1048576,
+        "shape": [
+          1024,
+          1024,
+          1024
+        ],
+        "mode": "mx4-2:4",
+        "block": 16,
+        "logical_dense_ops": 2147483648,
+        "dense_ops_per_cycle": 5771.812505375419,
+        "dense_ops_per_dma_byte": 56.888888888888886,
+        "active_row_fraction": 0.8862077492044379,
+        "array_utilization": 0.7045669562225854
+      }
+    },
+    "ffn_dma_read_bytes_before_local_weight_retention": {
+      "mx4": {
+        "spill": 113246208,
+        "resident": 113246208
+      },
+      "mx4-2:4": {
+        "spill": 100663296,
+        "resident": 100663296
+      }
+    }
+  },
+  "min_k_backpressure": {
+    "cycles": 1780,
+    "core_issue_cycles": 32,
+    "enabled_row_cycles": 1792,
+    "dma_read_bytes": 3200,
+    "multicast_bytes": 0,
+    "dma_write_bytes": 32768,
+    "lpddr_read_bytes": 1600,
+    "lpddr_write_bytes": 32768,
+    "scale_bytes": 384,
+    "base": 6,
+    "frames": 8,
+    "padded_k": 16,
+    "l2_panels": 1,
+    "panel_side": 256,
+    "l2_slot_bytes": 294912,
+    "l2_refill_bytes_per_cycle": 32,
+    "compute_active": 32,
+    "dma_load_stall": 57,
+    "drain_stall": 1650,
+    "ctrl_overhead": 41,
+    "dma_compute_overlap_cycles": 7,
+    "drain_compute_overlap_cycles": 24,
+    "compared_outputs": 8192,
+    "retained_weight_bytes": 896,
+    "output_sha256": "f92fb48ef3f7d24cad6a9c926721d9f9a1b77e885855d7f4c170a79f71692c15"
+  },
+  "mapped_rtl_sha256": {
+    "benchmarks/vexim-tcu-v4/tile.sv": "1615b430d598b4a85d79db561ae9bb635687a58d4844827c90de5cde60d0437d",
+    "benchmarks/vexim-tcu-v4/tile_v42.sv": "bc9df070cc45c0d966aa6c3d17dc09419fea04267beab8c34cf92ae10c7aeca7",
+    "benchmarks/vexim-tcu-v5/tile.sv": "1e6fcbc90cfb33d8fcd2dd4753f82afab0effc1e68d3e9cca41bdfe21f7935ea"
+  }
+}

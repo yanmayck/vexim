@@ -3,6 +3,8 @@ use std::fs;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
+mod ffn_schedule;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Dense = 1,
@@ -283,12 +285,18 @@ const BARRIER: u32 = 3;
 const EXEC: u32 = 4;
 const RESIDENT_A: u32 = 1;
 const RESIDENT_OUTPUT: u32 = 2;
+const RESIDENT_B: u32 = 4;
+const PIN_LOCAL_B: u32 = 8;
 
 fn plan_ffn(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let [m, d, h] = args else {
         return Err("usage: vexim-nn ffn-plan TOKENS MODEL_WIDTH HIDDEN_WIDTH".into());
     };
-    let (m, d, h) = (m.parse::<usize>()?, d.parse::<usize>()?, h.parse::<usize>()?);
+    let (m, d, h) = (
+        m.parse::<usize>()?,
+        d.parse::<usize>()?,
+        h.parse::<usize>()?,
+    );
     if !(1..=4096).contains(&m) || !(1..=2048).contains(&d) || !(1..=2048).contains(&h) {
         return Err("FFN tokens must be 1..4096 and dimensions must be 1..2048".into());
     }
@@ -312,7 +320,38 @@ fn plan_ffn(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn write_stream(out: &mut impl Write, beats: Vec<Beat>) -> io::Result<()> {
+fn pack_f32(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let [rows, width, src, dst] = args else {
+        return Err("usage: vexim-nn pack-f32 ROWS WIDTH INPUT OUTPUT".into());
+    };
+    let (rows, width) = (rows.parse::<usize>()?, width.parse::<usize>()?);
+    if !(1..=4096).contains(&rows) || !(1..=2048).contains(&width) {
+        return Err("packed activation requires 1..4096 rows and 1..2048 columns".into());
+    }
+    let input = read_input(src, "f32", rows * width)?;
+    let block = 16;
+    let q = Matrix::quantize(
+        &input,
+        rows,
+        width,
+        width.next_multiple_of(block),
+        block,
+        false,
+    );
+    let mut out = BufWriter::new(fs::File::create(dst)?);
+    for (values, exponent) in q.values.chunks_exact(block).zip(q.scales) {
+        let mut encoded = [0; 9];
+        for (byte, pair) in encoded.iter_mut().zip(values.chunks_exact(2)) {
+            *byte = nibble(pair[0], pair[1]);
+        }
+        encoded[8] = (exponent + 127) as u8;
+        out.write_all(&encoded)?;
+    }
+    out.flush()?;
+    Ok(())
+}
+
+fn write_stream(out: &mut impl Write, beats: &[Beat]) -> io::Result<()> {
     word(out, beats.len() as u32)?;
     for beat in beats {
         out.write_all(&beat.address.to_le_bytes())?;
@@ -329,11 +368,21 @@ fn write_panels(
     mode: Mode,
     m: usize,
     n: usize,
+    pin_local_b: bool,
 ) -> io::Result<()> {
     // Two L2 slots with up to 288 KiB of packed operands each. Reducing the
     // panel for long K also keeps legacy padded inputs within that capacity.
     let panel = if a.k <= 1024 { 256 } else { 128 };
     word(out, panel as u32)?;
+    // A stripe is identical in every rectangular panel that uses it.
+    let a_streams: Vec<_> = (0..m.next_multiple_of(32))
+        .step_by(16)
+        .map(|row| stream(a, row, mode, false))
+        .collect();
+    let b_streams: Vec<_> = (0..n.next_multiple_of(32))
+        .step_by(16)
+        .map(|col| stream(b, col, mode, true))
+        .collect();
     let mut slot = 0;
     for panel_row in (0..m).step_by(panel) {
         for panel_col in (0..n).step_by(panel) {
@@ -341,13 +390,25 @@ fn write_panels(
             let cols = (n - panel_col).min(panel).next_multiple_of(32);
             word(out, PREFETCH)?;
             for row in (0..rows).step_by(16) {
-                write_stream(out, stream(a, panel_row + row, mode, false))?;
+                write_stream(out, &a_streams[(panel_row + row) / 16])?;
             }
             for col in (0..cols).step_by(16) {
-                write_stream(out, stream(b, panel_col + col, mode, true))?;
+                write_stream(out, &b_streams[(panel_col + col) / 16])?;
             }
-            for row in (0..rows).step_by(32) {
-                for col in (0..cols).step_by(32) {
+            // Column-major issue lets both ping-pong slots reuse their B stripe
+            // while the DMA streams successive A stripes across the panel.
+            let (outer_limit, inner_limit) = if pin_local_b {
+                (cols, rows)
+            } else {
+                (rows, cols)
+            };
+            for outer in (0..outer_limit).step_by(32) {
+                for inner in (0..inner_limit).step_by(32) {
+                    let (row, col) = if pin_local_b {
+                        (inner, outer)
+                    } else {
+                        (outer, inner)
+                    };
                     for value in [
                         DMA_LOAD_ASYNC,
                         slot,
@@ -368,25 +429,63 @@ fn write_panels(
     Ok(())
 }
 
+fn write_reference(out: &mut impl Write, a: &Matrix, b: &Matrix, base: i32) -> io::Result<()> {
+    const DOT_VALUES: usize = 16;
+    let blocks = a.k / DOT_VALUES;
+    let a_rows = a
+        .values
+        .chunks_exact(a.k)
+        .zip(a.scales.chunks_exact(blocks));
+    let b_columns = b
+        .values
+        .chunks_exact(b.k)
+        .zip(b.scales.chunks_exact(blocks));
+    for (a_values, a_scales) in a_rows {
+        for (b_values, b_scales) in b_columns.clone() {
+            let values = a_values
+                .chunks_exact(DOT_VALUES)
+                .zip(b_values.chunks_exact(DOT_VALUES));
+            let mut sum = 0_i32;
+            for ((lhs, rhs), (&a_scale, &b_scale)) in values.zip(a_scales.iter().zip(b_scales)) {
+                let product = lhs
+                    .iter()
+                    .zip(rhs)
+                    .map(|(&x, &y)| i32::from(x) * i32::from(y))
+                    .sum();
+                sum = sum.saturating_add(aligned(product, a_scale + b_scale - base));
+            }
+            word(out, sum as u32)?;
+        }
+    }
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    if args.first().is_some_and(|arg| arg == "ffn-plan") {
-        return plan_ffn(&args[1..]);
+    match args.first().map(String::as_str) {
+        Some("ffn-plan") => return plan_ffn(&args[1..]),
+        Some("ffn-plan-v5") => {
+            return ffn_schedule::write_plan(&args[1..], &mut io::stdout().lock())
+        }
+        Some("pack-f32") => return pack_f32(&args[1..]),
+        _ => (),
     }
     let pipelined = args.first().is_some_and(|arg| arg == "--v42");
     let mut args = &args[usize::from(pipelined)..];
-    let mut resident = 0;
+    let mut memory_flags = 0;
     while pipelined {
         let flag = match args.first().map(String::as_str) {
             Some("--resident-a") => RESIDENT_A,
             Some("--resident-output") => RESIDENT_OUTPUT,
+            Some("--resident-b") => RESIDENT_B,
+            Some("--pin-local-b") => PIN_LOCAL_B,
             _ => break,
         };
-        resident |= flag;
+        memory_flags |= flag;
         args = &args[1..];
     }
     let [m, n, k, mode, block, format, a_path, b_path, output] = args else {
         return Err(
-            "usage: vexim-nn [--v42 [--resident-a] [--resident-output]] M N K int8-lo|int8-hi|mx4|mx4-2:4 16 i8|f32 A B OUTPUT".into(),
+            "usage: vexim-nn [--v42 [--resident-a] [--resident-b] [--resident-output] [--pin-local-b]] M N K int8-lo|int8-hi|mx4|mx4-2:4 16 i8|f32 A B OUTPUT".into(),
         );
     };
     let (m, n, original_k, block) = (
@@ -445,7 +544,17 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         (a_lo + b_lo).max(a_hi + b_hi + capacity_bits - 29)
     };
     let mut out = BufWriter::new(fs::File::create(Path::new(output))?);
-    out.write_all(if resident != 0 { b"VXM6" } else if pipelined { b"VXM5" } else { b"VXM4" })?;
+    out.write_all(if memory_flags & PIN_LOCAL_B != 0 {
+        b"VXM8"
+    } else if memory_flags & RESIDENT_B != 0 {
+        b"VXM7"
+    } else if memory_flags != 0 {
+        b"VXM6"
+    } else if pipelined {
+        b"VXM5"
+    } else {
+        b"VXM4"
+    })?;
     for value in [
         m as u32,
         n as u32,
@@ -458,11 +567,19 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     ] {
         word(&mut out, value)?;
     }
-    if resident != 0 {
-        word(&mut out, resident)?;
+    if memory_flags != 0 {
+        word(&mut out, memory_flags)?;
     }
     if pipelined {
-        write_panels(&mut out, &a, &b, mode, m, n)?;
+        write_panels(
+            &mut out,
+            &a,
+            &b,
+            mode,
+            m,
+            n,
+            memory_flags & PIN_LOCAL_B != 0,
+        )?;
     } else {
         for row in (0..m).step_by(32) {
             for col in (0..n).step_by(32) {
@@ -472,26 +589,12 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     (&b, col, true),
                     (&b, col + 16, true),
                 ] {
-                    write_stream(&mut out, stream(matrix, start, mode, weights))?;
+                    write_stream(&mut out, &stream(matrix, start, mode, weights))?;
                 }
             }
         }
     }
-    for row in 0..m {
-        for col in 0..n {
-            let mut sum = 0_i32;
-            for (index, start) in (0..k).step_by(block).enumerate() {
-                let product = (start..(start + block).min(k))
-                    .map(|pos| i32::from(a.value(row, pos)) * i32::from(b.value(col, pos)))
-                    .sum();
-                sum = sum.saturating_add(aligned(
-                    product,
-                    a.scale(row, index) + b.scale(col, index) - base,
-                ));
-            }
-            word(&mut out, sum as u32)?;
-        }
-    }
+    write_reference(&mut out, &a, &b, base)?;
     out.flush()?;
     Ok(())
 }

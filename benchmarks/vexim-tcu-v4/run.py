@@ -62,11 +62,14 @@ def attention(q, k, v, nheads):
 
 
 class Runner:
-    def __init__(self, root, compiler, simulator, v42=False):
+    def __init__(self, root, compiler, simulator, v42=False, v5=False):
         self.root = root
         self.compiler = compiler
         self.simulator = simulator
         self.v42 = v42
+        self.tiles = 1 if v5 else 4
+        self.rows = 32 if v5 else 64
+        self.pin_local_b = v5
 
     def matmul(self, name, a, b, mode, block, residency=None):
         if residency and (not self.v42 or mode == "int8"):
@@ -89,6 +92,8 @@ class Runner:
             if self.v42:
                 fields += ("lpddr_read_bytes", "lpddr_write_bytes", "compute_active", "dma_load_stall",
                            "drain_stall", "ctrl_overhead", "dma_compute_overlap_cycles", "drain_compute_overlap_cycles")
+            if self.pin_local_b:
+                fields += ("retained_weight_bytes",)
             counts = {key: sum(p[key] for p in passes) for key in fields}
             counts.update(shape=shape, rtl_submissions=len(passes), logical_dense_ops=2 * int(np.prod(shape)))
             counts["dense_ops_per_cycle"] = counts["logical_dense_ops"] / counts["cycles"]
@@ -108,12 +113,20 @@ class Runner:
         dtype = "i8" if a.dtype == np.int8 else "f32"
         a.tofile(root / "a.bin")
         b.tofile(root / "b.bin")
-        suffix = "vxm6" if residency else "vxm5" if self.v42 else "vxm4"
+        if self.pin_local_b:
+            suffix = "vxm8"
+        elif residency:
+            suffix = "vxm7" if residency.get("resident_b") else "vxm6"
+        else:
+            suffix = "vxm5" if self.v42 else "vxm4"
         command = root / f"commands.{suffix}"
         output = root / "rtl.i32"
         options = ["--v42"] if self.v42 else []
-        for key, flag in (("resident_a", "--resident-a"), ("resident_output", "--resident-output")):
-            if residency and residency[key]:
+        if self.pin_local_b:
+            options.append("--pin-local-b")
+        for key, flag in (("resident_a", "--resident-a"), ("resident_b", "--resident-b"),
+                          ("resident_output", "--resident-output")):
+            if residency and residency.get(key):
                 options.append(flag)
         subprocess.run([self.compiler, *options, str(m), str(n), str(k), mode, str(block), dtype,
                         root / "a.bin", root / "b.bin", command], check=True)
@@ -124,11 +137,11 @@ class Runner:
         counters.update(shape=[m, n, k], mode=mode, block=block,
                         logical_dense_ops=ops, dense_ops_per_cycle=ops / counters["cycles"],
                         dense_ops_per_dma_byte=ops / dma,
-                        active_row_fraction=counters["enabled_row_cycles"] / (64 * counters["cycles"]))
+                        active_row_fraction=counters["enabled_row_cycles"] / (self.rows * counters["cycles"]))
         if "compute_active" in counters:
             assert sum(counters[key] for key in ("compute_active", "dma_load_stall", "drain_stall",
-                                                "ctrl_overhead")) == 4 * counters["cycles"]
-            counters["array_utilization"] = counters["compute_active"] / (4 * counters["cycles"])
+                                                "ctrl_overhead")) == self.tiles * counters["cycles"]
+            counters["array_utilization"] = counters["compute_active"] / (self.tiles * counters["cycles"])
         (root / "counters.json").write_text(json.dumps(counters, indent=2) + "\n")
         actual = np.fromfile(output, dtype="<i4").reshape(m, n)
         return np.ldexp(actual.astype(np.float64), counters["base"]), counters
@@ -221,7 +234,7 @@ def checks(runner):
     sparse, sparse_counts = runner.matmul("checks/same-weights-sparse", a, pruned, "mx4-2:4", 16)
     np.testing.assert_array_equal(dense, sparse)
     zero, zero_counts = runner.matmul("checks/zero-a", np.zeros_like(a), b, "mx4", 16)
-    assert not np.count_nonzero(zero) and zero_counts["enabled_row_cycles"] == (6 if runner.v42 else 5) * 64
+    assert not np.count_nonzero(zero) and zero_counts["enabled_row_cycles"] == (6 if runner.v42 else 5) * runner.rows
 
     # Same retained weights, full 2x2 utilization and sufficient K to expose
     # actual payload and fold costs. Exact v2/v3 benchmark shape.
@@ -316,7 +329,7 @@ def fused_ffn(runner):
     return {"plan": plan, "workloads": results}
 
 
-def build(root, image, v42=False, profile=False, sram_drain=False, registered_io=False):
+def build(root, image, v42=False, profile=False, sram_drain=False, registered_io=False, v5=False):
     compiler = root / "rust/release/vexim-nn"
     subprocess.run(["cargo", "build", "--offline", "--release", "--target-dir", root / "rust",
                     "--manifest-path", BENCH / "vexim-nn/Cargo.toml"], check=True)
@@ -329,16 +342,23 @@ def build(root, image, v42=False, profile=False, sram_drain=False, registered_io
     if registered_io:
         options.extend(["-DTCU4_REGISTERED_IO", "-CFLAGS", "-DTCU4_REGISTERED_IO"])
         files += ("tile_v42_io.sv",)
+    if v5:
+        top = "vexim_tcu_v5_tile"
+        files = ("tile.sv", "tile_v42.sv", "../vexim-tcu-v5/tile.sv", "simulate_v42.cpp")
+        options = ["-DTCU4_SRAM_DRAIN", "-CFLAGS", "-DTCU5_TILE32 -DTCU4_REGISTERED_IO",
+                   "--prefix", "Vvexim_tcu_v42_mesh", "--output-split", "5000",
+                   "--output-split-cfuncs", "200", "-MAKEFLAGS", "OPT_FAST=-O1 OPT_SLOW=-O0"]
     args = ["-Wno-fatal", *options, "--cc", "--exe", "--build", "-j", "2",
             "--Mdir", "/out/verilator", "--top-module", top] + [
                 f"/repo/benchmarks/{BENCH.name}/{file}" for file in files]
     with (root / "verilator.log").open("w") as log:
         subprocess.run(["docker", "run", "--rm", "-v", f"{REPO}:/repo:ro", "-v", f"{root}:/out",
                         "--entrypoint", "verilator", image, *args], stdout=log, stderr=subprocess.STDOUT, check=True)
-    return compiler, root / "verilator" / f"V{top}"
+    executable = "Vvexim_tcu_v42_mesh" if v5 else f"V{top}"
+    return compiler, root / "verilator" / executable
 
 
-def main():
+def main(v5=False, fused_benchmark=fused_ffn):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--digits-dir", type=Path, help="use existing v3 ONNX model, inputs, labels and outputs")
@@ -352,6 +372,9 @@ def main():
     parser.add_argument("--fused-ffn", action="store_true", help="compare on-chip and spilled SwiGLU FFN schedules")
     parser.add_argument("--gemm1024", action="store_true", help="include the instrumented dense and 2:4 1024-cube GEMM")
     args = parser.parse_args()
+    if v5 and args.profile:
+        parser.error("the v4.1 profiler is not available for v5")
+    args.v42 = args.v42 or v5
     if args.sram_drain and not args.v42:
         parser.error("--sram-drain requires --v42")
     if args.registered_io and not args.v42:
@@ -364,16 +387,16 @@ def main():
         top = "Vvexim_tcu_v42_mesh" if args.v42 else "Vvexim_tcu_v4_mesh"
         compiler, simulator = root / "rust/release/vexim-nn", root / "verilator" / top
     else:
-        compiler, simulator = build(root, args.image, args.v42, args.profile, args.sram_drain, args.registered_io)
-    runner = Runner(root, compiler, simulator, args.v42)
+        compiler, simulator = build(root, args.image, args.v42, args.profile, args.sram_drain, args.registered_io, v5)
+    runner = Runner(root, compiler, simulator, args.v42, v5)
 
     suite = {"checks": checks(runner)}
-    print("RTL equivalence, zero isolation and multicast checks passed", flush=True)
+    print("RTL equivalence and zero isolation checks passed", flush=True)
     if args.gemm1024:
         suite["gemm1024"] = gemm1024(runner)
         print("1024-cube dense and sparse RTL outputs match bit for bit", flush=True)
     if args.fused_ffn:
-        suite["fused_ffn"] = fused_ffn(runner)
+        suite["fused_ffn"] = fused_benchmark(runner)
         print("Spilled and resident SwiGLU schedules match bit for bit", flush=True)
     suite["outliers"] = stress(runner)
     print("Outlier stresses passed", flush=True)

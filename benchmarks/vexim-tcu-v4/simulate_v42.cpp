@@ -12,10 +12,18 @@
 
 namespace {
 constexpr unsigned prefetch = 1, dma_load_async = 2, barrier = 3, execute = 4;
-constexpr unsigned resident_a = 1, resident_output = 2;
+constexpr unsigned resident_a = 1, resident_output = 2, resident_b = 4;
+constexpr unsigned pin_local_b = 8;
 // Behavioral LPDDR5-to-L2 transfer rate at the RTL reference clock.
 constexpr unsigned l2_refill_bytes_per_cycle = 32;
 constexpr unsigned l2_slot_bytes = 288 * 1024;
+#ifdef TCU5_TILE32
+constexpr unsigned tiles = 1, tile_side = 32;
+#else
+constexpr unsigned tiles = 4, tile_side = 16;
+#endif
+constexpr unsigned outputs_per_frame = tiles * tile_side;
+constexpr unsigned output_beat_bytes = tile_side * sizeof(int32_t);
 
 uint32_t word(std::istream& stream, unsigned width = 4) {
     uint32_t value = 0;
@@ -56,7 +64,8 @@ struct Panel {
     uint64_t bytes = 0, activation_bytes = 0;
 
     uint64_t refill_bytes(unsigned residency) const {
-        return bytes - ((residency & resident_a) ? activation_bytes : 0);
+        return ((residency & resident_a) ? 0 : activation_bytes) +
+               ((residency & resident_b) ? 0 : bytes - activation_bytes);
     }
 
     uint64_t refill_cycles(unsigned residency) const {
@@ -64,7 +73,7 @@ struct Panel {
     }
 };
 
-std::vector<Panel> read_panels(std::istream& program, unsigned m, unsigned n, unsigned side) {
+std::vector<Panel> read_panels(std::istream& program, unsigned m, unsigned n, unsigned side, bool pin_weights) {
     std::vector<Panel> panels;
     unsigned slot = 0;
     for (unsigned row = 0; row < m; row += side) {
@@ -81,16 +90,16 @@ std::vector<Panel> read_panels(std::istream& program, unsigned m, unsigned n, un
             panel.bytes = panel.activation_bytes;
             for (const auto& stream : panel.b) panel.bytes += stream.size() * 16;
             if (panel.bytes > l2_slot_bytes) throw std::runtime_error("panel exceeds its L2 slot");
-            for (unsigned i = 0; i < rows; ++i) {
-                for (unsigned j = 0; j < cols; ++j) {
-                    if (word(program) != dma_load_async || word(program) != slot ||
-                        word(program) != i * 32 || word(program) != j * 32 ||
-                        word(program) != barrier || word(program) != slot ||
-                        word(program) != execute || word(program) != slot)
-                        throw std::runtime_error("invalid DMA_LOAD_ASYNC/BARRIER/EXEC sequence");
-                    panel.frames.push_back({slot, i * 32, j * 32});
-                    slot ^= 1;
-                }
+            for (unsigned index = 0; index < rows * cols; ++index) {
+                const unsigned i = pin_weights ? index % rows : index / cols;
+                const unsigned j = pin_weights ? index / rows : index % cols;
+                if (word(program) != dma_load_async || word(program) != slot ||
+                    word(program) != i * 32 || word(program) != j * 32 ||
+                    word(program) != barrier || word(program) != slot ||
+                    word(program) != execute || word(program) != slot)
+                    throw std::runtime_error("invalid DMA_LOAD_ASYNC/BARRIER/EXEC sequence");
+                panel.frames.push_back({slot, i * 32, j * 32});
+                slot ^= 1;
             }
             panels.push_back(std::move(panel));
         }
@@ -107,12 +116,13 @@ public:
     std::vector<Frame> submitted;
     uint64_t cycles = 0, local_bytes = 0, external_bytes = 0, output_beats = 0, forwarded = 0;
     uint64_t scale_bytes = 0, enabled_rows = 0, load_overlap = 0, drain_overlap = 0;
+    uint64_t retained_weight_bytes = 0;
     std::array<uint64_t, 4> phase{};
-    std::array<unsigned, 4> drained_frames{}, next_column{};
+    std::array<unsigned, tiles> drained_frames{}, next_column{};
 #ifdef TCU4_REGISTERED_IO
     unsigned previous_accepted = 0, previous_retired = 0;
     bool previous_dma_wait = true;
-    std::array<bool, 4> previous_pending{};
+    std::array<bool, tiles> previous_pending{};
 #endif
 
     Simulation(unsigned rows, unsigned columns, bool stall)
@@ -120,7 +130,8 @@ public:
 
     void low() {
         dut.clk = 0;
-        dut.out_ready = stall_output && cycles % 257 < 192 ? 0 : 15 ^ (1 << (cycles % 4));
+        dut.out_ready = stall_output && cycles % 257 < 192 ? 0 :
+                        (tiles == 1 ? 1 : 15 ^ (1 << (cycles % 4)));
         dut.eval();
     }
     void reset() {
@@ -154,9 +165,14 @@ public:
         local_bytes += __builtin_popcount(accepted) * 16;
         for (unsigned lane = 0; lane < 8; ++lane)
             if ((accepted & (1 << lane)) && dut.load_addr[lane] >= 1024) scale_bytes += 16;
-        for (unsigned i = 0; i < 4; ++i) {
+        for (unsigned i = 0; i < tiles; ++i) {
+#ifdef TCU5_TILE32
+            enabled_rows += __builtin_popcount(dut.row_enable);
+            unsigned category = dut.cycle_phase;
+#else
             enabled_rows += __builtin_popcount(dut.row_enable[i]);
             unsigned category = dut.cycle_phase[i];
+#endif
             const bool pending = drained_frames[i] < submitted.size();
 #ifdef TCU4_REGISTERED_IO
             const bool observed_pending = previous_pending[i];
@@ -167,15 +183,22 @@ public:
             if (category == 1 && !observed_dma_wait) category = observed_pending ? 2 : 3;
             ++phase[category];
             if (!(retired & (1 << i))) continue;
-            if (drained_frames[i] >= submitted.size() || dut.out_col[i] != next_column[i])
+#ifdef TCU5_TILE32
+            const unsigned column = dut.out_col;
+            const auto& beat = dut.out_data;
+#else
+            const unsigned column = dut.out_col[i];
+            const auto& beat = dut.out_data[i];
+#endif
+            if (drained_frames[i] >= submitted.size() || column != next_column[i])
                 throw std::runtime_error("out-of-order result column");
             const auto& frame = submitted[drained_frames[i]];
             unsigned col = frame.col + 16 * (i % 2) + next_column[i];
-            for (unsigned lane = 0; lane < 16; ++lane) {
+            for (unsigned lane = 0; lane < tile_side; ++lane) {
                 unsigned row = frame.row + 16 * (i / 2) + lane;
-                if (row < m && col < n) output[row * n + col] = static_cast<int32_t>(dut.out_data[i][lane]);
+                if (row < m && col < n) output[row * n + col] = static_cast<int32_t>(beat[lane]);
             }
-            if (++next_column[i] == 16) {
+            if (++next_column[i] == tile_side) {
                 next_column[i] = 0;
                 ++drained_frames[i];
             }
@@ -187,10 +210,15 @@ public:
         low();
     }
 
-    void upload(const Panel& panel, Frame frame) {
+    void upload(const Panel& panel, Frame frame, bool reuse_b) {
         std::array<const Stream*, 4> streams{&panel.a[frame.row / 16], &panel.a[frame.row / 16 + 1],
                                             &panel.b[frame.col / 16], &panel.b[frame.col / 16 + 1]};
         std::array<unsigned, 4> next{};
+        if (reuse_b) {
+            next[2] = streams[2]->size();
+            next[3] = streams[3]->size();
+            retained_weight_bytes += (next[2] + next[3]) * 16;
+        }
         dut.load_slot = frame.slot;
         for (unsigned round = 0; ; ++round) {
             bool done = true;
@@ -249,13 +277,15 @@ public:
                 std::max(ready, cycles) + panels[p + 1].refill_cycles(residency);
             while (cycles < ready) tick(true);
             external_bytes += panel.refill_bytes(residency);
+            std::array<unsigned, 2> weight_columns{~0u, ~0u};
             for (Frame frame : panel.frames) {
-                upload(panel, frame);
+                upload(panel, frame, (residency & pin_local_b) && weight_columns[frame.slot] == frame.col);
+                weight_columns[frame.slot] = frame.col;
                 launch({frame.slot, panel.row + frame.row, panel.col + frame.col});
             }
             ready = next_ready;
         }
-        for (unsigned wait = 0; output_beats < submitted.size() * 64; ++wait) {
+        for (unsigned wait = 0; output_beats < submitted.size() * outputs_per_frame; ++wait) {
             if (wait >= 20000) throw std::runtime_error("output drain timed out");
             tick();
         }
@@ -266,22 +296,26 @@ public:
 int main(int argc, char** argv) {
     try {
         const bool stall = argc == 4 && std::string_view(argv[3]) == "--stall-output";
-        if (argc != 3 && !stall) throw std::runtime_error("usage: simulate_v42 VXM5_OR_VXM6 OUTPUT_I32 [--stall-output]");
+        if (argc != 3 && !stall) throw std::runtime_error("usage: simulate_v42 VXM5_TO_VXM8 OUTPUT_I32 [--stall-output]");
         std::ifstream program(argv[1], std::ios::binary);
         const auto magic = word(program);
-        if (magic != 0x354d5856 && magic != 0x364d5856) throw std::runtime_error("invalid VXM header");
+        constexpr uint32_t vxm5 = 0x354d5856, vxm6 = 0x364d5856, vxm7 = 0x374d5856, vxm8 = 0x384d5856;
+        if (magic != vxm5 && magic != vxm6 && magic != vxm7 && magic != vxm8)
+            throw std::runtime_error("invalid VXM header");
         unsigned m = word(program), n = word(program), k = word(program), padded = word(program);
         unsigned mode = word(program), block = word(program);
         int32_t base = static_cast<int32_t>(word(program));
         unsigned frames = word(program);
-        const unsigned residency = magic == 0x364d5856 ? word(program) : 0;
+        const unsigned residency = magic != vxm5 ? word(program) : 0;
+        const unsigned residency_mask = resident_a | resident_output |
+            (magic >= vxm7 ? resident_b : 0) | (magic == vxm8 ? pin_local_b : 0);
         unsigned panel_side = word(program);
         if (!m || m > 4096 || !n || n > 4096 || !k || padded < k || padded > 2048 ||
             block != 16 || padded % 16 || (mode != 1 && mode != 2) || base < -512 || base > 511 ||
             frames != ((m + 31) / 32) * ((n + 31) / 32) || (panel_side != 128 && panel_side != 256) ||
-            residency > (resident_a | resident_output))
+            (residency & ~residency_mask))
             throw std::runtime_error("invalid VXM dimensions or residency");
-        const auto panels = read_panels(program, m, n, panel_side);
+        const auto panels = read_panels(program, m, n, panel_side, residency & pin_local_b);
         Simulation sim(m, n, stall);
         sim.dut.cmd_k = padded;
         sim.dut.cmd_mode = mode;
@@ -303,9 +337,10 @@ int main(int argc, char** argv) {
         if (!result) throw std::runtime_error("failed to save output");
         std::cout << "{\"cycles\":" << sim.cycles << ",\"core_issue_cycles\":" << sim.phase[0]
                   << ",\"enabled_row_cycles\":" << sim.enabled_rows << ",\"dma_read_bytes\":" << sim.local_bytes
-                  << ",\"multicast_bytes\":" << sim.forwarded * 16 << ",\"dma_write_bytes\":" << sim.output_beats * 64
+                  << ",\"multicast_bytes\":" << (tiles == 1 ? 0 : sim.forwarded * 16)
+                  << ",\"dma_write_bytes\":" << sim.output_beats * output_beat_bytes
                   << ",\"lpddr_read_bytes\":" << sim.external_bytes
-                  << ",\"lpddr_write_bytes\":" << ((residency & resident_output) ? 0 : sim.output_beats * 64)
+                  << ",\"lpddr_write_bytes\":" << ((residency & resident_output) ? 0 : sim.output_beats * output_beat_bytes)
                   << ",\"scale_bytes\":" << sim.scale_bytes << ",\"base\":" << base
                   << ",\"frames\":" << frames << ",\"padded_k\":" << padded
                   << ",\"l2_panels\":" << panels.size() << ",\"panel_side\":" << panel_side
@@ -314,7 +349,9 @@ int main(int argc, char** argv) {
                   << ",\"drain_stall\":" << sim.phase[2] << ",\"ctrl_overhead\":" << sim.phase[3]
                   << ",\"dma_compute_overlap_cycles\":" << sim.load_overlap
                   << ",\"drain_compute_overlap_cycles\":" << sim.drain_overlap
-                  << ",\"compared_outputs\":" << sim.output.size() << "}\n";
+                  << ",\"compared_outputs\":" << sim.output.size();
+        if (residency & pin_local_b) std::cout << ",\"retained_weight_bytes\":" << sim.retained_weight_bytes;
+        std::cout << "}\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

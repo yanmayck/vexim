@@ -20,7 +20,10 @@ def main():
     parser.add_argument("--v42", action="store_true", help="map the pipelined v4.2 tile")
     parser.add_argument("--sram-drain", action="store_true", help="map the v4.2 SRAM result buffer")
     parser.add_argument("--registered-io", action="store_true", help="map the registered v4.2 tile interface")
+    parser.add_argument("--v5", action="store_true", help="map the v5 32×32 tile")
     args = parser.parse_args()
+    if args.v5:
+        args.v42 = args.sram_drain = args.registered_io = True
     if args.period_ps <= 0 or args.cts_period_ps <= 0:
         parser.error("clock periods must be positive")
     if args.sram_drain and not args.v42:
@@ -35,9 +38,9 @@ def main():
         macros.append("fakeram7_64x256")
     icg = "ICGx1_ASAP7_75t_R"
     sources = ("tile.sv", "tile_v42.sv") if args.v42 else ("tile.sv", "mesh.sv")
-    if args.registered_io:
+    if args.registered_io and not args.v5:
         sources += ("tile_v42_io.sv",)
-    prefix = "vexim_tcu_v42" if args.v42 else "vexim_tcu_v4"
+    prefix = "vexim_tcu_v5" if args.v5 else "vexim_tcu_v42" if args.v42 else "vexim_tcu_v4"
     for top in (("tile",) if args.v42 else ("tile", "mesh")):
         output = args.output.resolve() / top
         output.mkdir(parents=True, exist_ok=True)
@@ -48,7 +51,7 @@ def main():
         sdc = output / "clock.sdc"
         sdc.write_text(clock_constraint(args.period_ps))
         design = f"{prefix}_{top}"
-        if args.registered_io:
+        if args.registered_io and not args.v5:
             design += "_io"
         lefs = [platform / "lef" / f"{macro}.lef" for macro in macros]
         libs = [platform / "lib/NLDM" / f"{macro}.lib" for macro in macros]
@@ -57,6 +60,10 @@ def main():
             if not required.is_file():
                 raise FileNotFoundError(required)
         verilog_files = [output / source for source in sources] + [icg_def] + ram_defs
+        if args.v5:
+            wrapper = output / "v5_tile.sv"
+            shutil.copyfile(bench.parent / "vexim-tcu-v5/tile.sv", wrapper)
+            verilog_files.append(wrapper)
         config = {
             "DESIGN_NICKNAME": f"{design}_sram_drain" if args.sram_drain else design,
             "DESIGN_NAME": design, "PLATFORM": "asap7",
@@ -85,6 +92,10 @@ def main():
                 config["VERILOG_DEFINES"] += " -DTCU4_SRAM_DRAIN"
             if args.registered_io:
                 config.update(RTLMP_MIN_CHANNEL_SIZE=12, RTLMP_PIN_AWARE_CHANNELS=0)
+            if args.v5:
+                config.update(DIE_AREA="0 0 650 650", CORE_AREA="8 8 642 642", PLACE_DENSITY="0.52",
+                              PLACE_PINS_ARGS="-min_distance 0.34", ABC_AREA=1, ENABLE_DPO=0,
+                              SKIP_CTS_REPAIR_TIMING=1)
         else:
             # Map the NoC independently and link the actual mapped tile four times.
             config["SYNTH_BLACKBOXES"] = f"{icg} vexim_tcu_v4_tile"
