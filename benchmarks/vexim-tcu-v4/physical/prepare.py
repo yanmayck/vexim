@@ -19,11 +19,14 @@ def main():
     parser.add_argument("--cts-period-ps", type=int, default=1350)
     parser.add_argument("--v42", action="store_true", help="map the pipelined v4.2 tile")
     parser.add_argument("--sram-drain", action="store_true", help="map the v4.2 SRAM result buffer")
+    parser.add_argument("--registered-io", action="store_true", help="map the registered v4.2 tile interface")
     args = parser.parse_args()
     if args.period_ps <= 0 or args.cts_period_ps <= 0:
         parser.error("clock periods must be positive")
     if args.sram_drain and not args.v42:
         parser.error("--sram-drain requires --v42")
+    if args.registered_io and not args.v42:
+        parser.error("--registered-io requires --v42")
 
     bench = Path(__file__).resolve().parents[1]
     platform = args.orfs.resolve() / "flow/platforms/asap7"
@@ -32,6 +35,8 @@ def main():
         macros.append("fakeram7_64x256")
     icg = "ICGx1_ASAP7_75t_R"
     sources = ("tile.sv", "tile_v42.sv") if args.v42 else ("tile.sv", "mesh.sv")
+    if args.registered_io:
+        sources += ("tile_v42_io.sv",)
     prefix = "vexim_tcu_v42" if args.v42 else "vexim_tcu_v4"
     for top in (("tile",) if args.v42 else ("tile", "mesh")):
         output = args.output.resolve() / top
@@ -43,6 +48,8 @@ def main():
         sdc = output / "clock.sdc"
         sdc.write_text(clock_constraint(args.period_ps))
         design = f"{prefix}_{top}"
+        if args.registered_io:
+            design += "_io"
         lefs = [platform / "lef" / f"{macro}.lef" for macro in macros]
         libs = [platform / "lib/NLDM" / f"{macro}.lib" for macro in macros]
         ram_defs = [platform / "verilog" / f"{macro}.sv" for macro in macros]
@@ -76,10 +83,16 @@ def main():
                 config.update(DIE_AREA="0 0 435 420", CORE_AREA="5 5 430 415")
             if args.sram_drain:
                 config["VERILOG_DEFINES"] += " -DTCU4_SRAM_DRAIN"
+            if args.registered_io:
+                config.update(RTLMP_MIN_CHANNEL_SIZE=12, RTLMP_PIN_AWARE_CHANNELS=0)
         else:
             # Map the NoC independently and link the actual mapped tile four times.
             config["SYNTH_BLACKBOXES"] = f"{icg} vexim_tcu_v4_tile"
-        (output / "config.mk").write_text("".join(f"export {key} = {value}\n" for key, value in config.items()))
+        config_text = "".join(f"export {key} = {value}\n" for key, value in config.items())
+        if args.registered_io:
+            # Extend the platform exclusions with the cell whose own GDS fails GATE.ACTIVE.S.4.
+            config_text += "override export DONT_USE_CELLS = *x1p*_ASAP7* *xp*_ASAP7* SDF* ICG* AO211x2_ASAP7*\n"
+        (output / "config.mk").write_text(config_text)
 
 
 if __name__ == "__main__":

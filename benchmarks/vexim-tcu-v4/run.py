@@ -316,7 +316,7 @@ def fused_ffn(runner):
     return {"plan": plan, "workloads": results}
 
 
-def build(root, image, v42=False, profile=False, sram_drain=False):
+def build(root, image, v42=False, profile=False, sram_drain=False, registered_io=False):
     compiler = root / "rust/release/vexim-nn"
     subprocess.run(["cargo", "build", "--offline", "--release", "--target-dir", root / "rust",
                     "--manifest-path", BENCH / "vexim-nn/Cargo.toml"], check=True)
@@ -326,6 +326,9 @@ def build(root, image, v42=False, profile=False, sram_drain=False):
     options = ["-DTCU4_PROFILE", "-CFLAGS", "-DTCU4_PROFILE"] if profile else []
     if sram_drain:
         options.append("-DTCU4_SRAM_DRAIN")
+    if registered_io:
+        options.extend(["-DTCU4_REGISTERED_IO", "-CFLAGS", "-DTCU4_REGISTERED_IO"])
+        files += ("tile_v42_io.sv",)
     args = ["-Wno-fatal", *options, "--cc", "--exe", "--build", "-j", "2",
             "--Mdir", "/out/verilator", "--top-module", top] + [
                 f"/repo/benchmarks/{BENCH.name}/{file}" for file in files]
@@ -345,11 +348,14 @@ def main():
     revision.add_argument("--v42", action="store_true", help="build and execute the pipelined v4.2 RTL and VXM5")
     revision.add_argument("--profile", action="store_true", help="profile v4.1 with RTL cycle categories")
     parser.add_argument("--sram-drain", action="store_true", help="buffer completed v4.2 outputs in SRAM")
+    parser.add_argument("--registered-io", action="store_true", help="register v4.2 output and diagnostic ports")
     parser.add_argument("--fused-ffn", action="store_true", help="compare on-chip and spilled SwiGLU FFN schedules")
     parser.add_argument("--gemm1024", action="store_true", help="include the instrumented dense and 2:4 1024-cube GEMM")
     args = parser.parse_args()
     if args.sram_drain and not args.v42:
         parser.error("--sram-drain requires --v42")
+    if args.registered_io and not args.v42:
+        parser.error("--registered-io requires --v42")
     if args.fused_ffn and not args.v42:
         parser.error("--fused-ffn requires --v42")
     root = args.output.resolve()
@@ -358,7 +364,7 @@ def main():
         top = "Vvexim_tcu_v42_mesh" if args.v42 else "Vvexim_tcu_v4_mesh"
         compiler, simulator = root / "rust/release/vexim-nn", root / "verilator" / top
     else:
-        compiler, simulator = build(root, args.image, args.v42, args.profile, args.sram_drain)
+        compiler, simulator = build(root, args.image, args.v42, args.profile, args.sram_drain, args.registered_io)
     runner = Runner(root, compiler, simulator, args.v42)
 
     suite = {"checks": checks(runner)}

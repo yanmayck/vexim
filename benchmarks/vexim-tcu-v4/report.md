@@ -131,6 +131,8 @@ TCU4_PNR_VIRTUAL_KIB=33554432 TCU4_PNR_RSS_KIB=12582912 ORFS_OPENROAD_BIN="$out/
 "$bench/physical/audit.sh" "$orfs" "$tile/config.mk" extracted-eco power
 ```
 
+A rota incremental do ECO terminou com **seis marcações**, contra 35 no layout original, e verificou a conectividade das redes. O pico agregado foi de **8,39 GiB**. As seis marcações ficaram no mesmo corredor entre duas SRAMs de operandos. Após extração, o Fmax com todas as portas caiu para **651,59 MHz**. A 1,35 ns, o OpenSTA reportou −184,70 ps de setup, +16,99 ps de hold, 22 violações de setup, zero de hold e 62 de transição. A análise das portas funcionais encontrou **717,80 MHz** e folga de −43,14 ps. As projeções de placa continuam usando a potência do layout original. [Medições e hashes do ECO](evidence/v42-extracted-eco.json)
+
 ## Dreno em SRAM, FFN residente e potência em repouso
 
 ### SRAM para resultados prontos
@@ -153,6 +155,21 @@ As 1.048.576 saídas de cada modo coincidiram com a v4.2. A versão SRAM também
 | Potência estimada da netlist (mW) | 106,14 | 98,19 | −7,5% |
 
 O OpenSTA usa o clock ideal de 740,74 MHz, atividade de 0,10 por ciclo e duty de 0,5 para as duas netlists. Os valores incluem os modelos Liberty das macros. A estimativa é anterior à CTS e à extração de parasitas dos fios. [Medições por variante](evidence/v42-edge.json)
+
+### Saída registrada e espaçamento das SRAMs
+
+`--registered-io` insere um estágio elástico na saída de 512 bits e registra as portas de diagnóstico. A saída sustenta um beat por ciclo após o primeiro e mantém o dado enquanto o receptor estiver bloqueado. Com `--sram-drain`, o estágio acrescentou um ciclo a cada execução do GEMM 1024³. O resultado ficou em 630.091 ciclos no modo denso e 366.923 em 2:4. As 1.048.576 saídas por modo mantiveram o mesmo SHA-256, e os testes de bloqueio, MLP ONNX, QKV, FFN e outliers passaram. [Medições no Verilator](evidence/v42-registered-io.json)
+
+A configuração física dessa variante pede 12 µm de canal completo entre macros e exclui `AO211x2_ASAP7*` do mapeamento e dos reparos. O espaçamento visa o corredor com as seis marcações, e a exclusão visa a violação encontrada no GDS da célula de biblioteca.
+
+```bash
+io=build/v42-registered-io
+python3 "$bench/run.py" "$io" --v42 --sram-drain --registered-io --gemm1024 --fused-ffn --digits-dir "$digits"
+python3 "$bench/physical/prepare.py" "$io/asap7" --orfs "$orfs" --v42 --sram-drain --registered-io
+io_tile=$(realpath "$io/asap7/tile")
+printf '%s\n' 'set_global_routing_layer_adjustment M2-M7 0.10' > "$io_tile/grt-capacity.tcl"
+"$bench/physical/run.sh" "$orfs" "$io_tile/config.mk" grt PRE_GLOBAL_ROUTE_TCL="$io_tile/grt-capacity.tcl"
+```
 
 ### SwiGLU com intermediários residentes
 

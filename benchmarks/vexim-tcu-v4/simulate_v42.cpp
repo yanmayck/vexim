@@ -109,6 +109,11 @@ public:
     uint64_t scale_bytes = 0, enabled_rows = 0, load_overlap = 0, drain_overlap = 0;
     std::array<uint64_t, 4> phase{};
     std::array<unsigned, 4> drained_frames{}, next_column{};
+#ifdef TCU4_REGISTERED_IO
+    unsigned previous_accepted = 0, previous_retired = 0;
+    bool previous_dma_wait = true;
+    std::array<bool, 4> previous_pending{};
+#endif
 
     Simulation(unsigned rows, unsigned columns, bool stall)
         : m(rows), n(columns), stall_output(stall), output(m * n) {}
@@ -132,8 +137,19 @@ public:
     void tick(bool awaiting_dma = false) {
         unsigned accepted = dut.load_ready ? dut.load_valid : 0;
         unsigned retired = dut.out_valid & dut.out_ready;
+#ifdef TCU4_REGISTERED_IO
+        // The diagnostic outputs describe the cycle before this I/O handshake.
+        load_overlap += dut.mac_issue && previous_accepted;
+        drain_overlap += dut.mac_issue && previous_retired;
+        const bool observed_dma_wait = previous_dma_wait;
+        previous_accepted = accepted;
+        previous_retired = retired;
+        previous_dma_wait = awaiting_dma;
+#else
         load_overlap += dut.mac_issue && accepted;
         drain_overlap += dut.mac_issue && retired;
+        const bool observed_dma_wait = awaiting_dma;
+#endif
         forwarded += __builtin_popcount(dut.forwarded);
         local_bytes += __builtin_popcount(accepted) * 16;
         for (unsigned lane = 0; lane < 8; ++lane)
@@ -141,8 +157,14 @@ public:
         for (unsigned i = 0; i < 4; ++i) {
             enabled_rows += __builtin_popcount(dut.row_enable[i]);
             unsigned category = dut.cycle_phase[i];
-            if (category == 1 && !awaiting_dma)
-                category = drained_frames[i] < submitted.size() ? 2 : 3;
+            const bool pending = drained_frames[i] < submitted.size();
+#ifdef TCU4_REGISTERED_IO
+            const bool observed_pending = previous_pending[i];
+            previous_pending[i] = pending;
+#else
+            const bool observed_pending = pending;
+#endif
+            if (category == 1 && !observed_dma_wait) category = observed_pending ? 2 : 3;
             ++phase[category];
             if (!(retired & (1 << i))) continue;
             if (drained_frames[i] >= submitted.size() || dut.out_col[i] != next_column[i])

@@ -45,7 +45,12 @@ module vexim_tcu_v42_mesh(
             assign addresses[lane] = load_addr[SRC];
             assign payloads[lane] = load_data[SRC];
         end
-        vexim_tcu_v42_tile engine(.clk(clk), .rst(rst), .load_slot(load_slot),
+`ifdef TCU4_REGISTERED_IO
+        vexim_tcu_v42_tile_io
+`else
+        vexim_tcu_v42_tile
+`endif
+        engine(.clk(clk), .rst(rst), .load_slot(load_slot),
             .load_valid(write_valid), .load_bank(banks), .load_addr(addresses), .load_data(payloads),
             .free_slot(slots_free[tile]), .cmd_valid(cmd_valid && cmd_ready), .cmd_slot(cmd_slot),
             .cmd_ready(tile_ready[tile]), .cmd_error(error[tile]), .cmd_k(cmd_k), .cmd_mode(cmd_mode),

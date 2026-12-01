@@ -1,0 +1,100 @@
+{
+  "source_variant": "base",
+  "variant": "extracted-eco",
+  "process": "ASAP7 predictive, ORFS default timing corner, extracted SPEF",
+  "period_ps": 1350,
+  "finish_metrics": {
+    "finish__timing__setup__tns": -1865.28,
+    "finish__timing__hold__tns": 0,
+    "finish__timing__setup__ws": -184.702,
+    "finish__timing__hold__ws": 16.9889,
+    "finish__timing__fmax__clock:clk": 651592000.0,
+    "finish__timing__fmax": 651592000.0,
+    "finish__timing__drv__max_slew_limit": -0.289482,
+    "finish__timing__drv__max_slew": 62,
+    "finish__timing__drv__max_cap_limit": 0.00313696,
+    "finish__timing__drv__max_cap": 0,
+    "finish__timing__drv__max_fanout_limit": 0,
+    "finish__timing__drv__max_fanout": 0,
+    "finish__timing__drv__setup_violation_count": 22,
+    "finish__timing__drv__hold_violation_count": 0
+  },
+  "route_violations": [
+    {
+      "type": "Short",
+      "sources": "inst:banks\\[0\\].stripes\\[1\\].slots\\[0\\].ram.ram net:net12609",
+      "bbox_um_and_layer": "(158.0350, 47.2410) - (158.0460, 47.2590) on Layer M2"
+    },
+    {
+      "type": "Short",
+      "sources": "inst:banks\\[1\\].stripes\\[0\\].slots\\[1\\].ram.ram net:net27747",
+      "bbox_um_and_layer": "(158.0940, 47.1240) - (158.0990, 47.1420) on Layer M2"
+    },
+    {
+      "type": "Short",
+      "sources": "inst:banks\\[0\\].stripes\\[1\\].slots\\[0\\].ram.ram net:net12609",
+      "bbox_um_and_layer": "(158.0400, 47.2080) - (158.0460, 47.2640) on Layer M3"
+    },
+    {
+      "type": "Short",
+      "sources": "inst:banks\\[1\\].stripes\\[0\\].slots\\[1\\].ram.ram net:net27747",
+      "bbox_um_and_layer": "(158.0930, 47.1190) - (158.0950, 47.1600) on Layer M3"
+    },
+    {
+      "type": "Short",
+      "sources": "net:banks\\[1\\].stripes\\[0\\].slots\\[0\\].ram.data_out\\[44\\] net:net3633",
+      "bbox_um_and_layer": "(157.8130, 47.6160) - (158.2430, 47.6480) on Layer M6"
+    },
+    {
+      "type": "Metal Spacing",
+      "sources": "inst:banks\\[0\\].stripes\\[1\\].slots\\[0\\].ram.ram net:net17783",
+      "bbox_um_and_layer": "(158.0460, 47.5200) - (158.1010, 47.5440) on Layer M4"
+    }
+  ],
+  "route_iteration_violations": [
+    14155,
+    1378,
+    879,
+    189,
+    126,
+    97,
+    42,
+    27,
+    27,
+    8,
+    8,
+    6,
+    6
+  ],
+  "route_aggregate_rss_peak_kib": 8794528,
+  "functional_view": {
+    "excluded_diagnostic_outputs": 19,
+    "operating_points": [
+      {
+        "period_ps": 1350,
+        "setup_slack_ps": -43.13738272727154,
+        "hold_slack_ps": 16.988938102030364,
+        "max_transition_violations": 62,
+        "clock_min_period_ps": 1393.14,
+        "fmax_mhz": 717.8
+      },
+      {
+        "period_ps": 1250,
+        "setup_slack_ps": -133.13739053352722,
+        "hold_slack_ps": 16.988938102030364,
+        "max_transition_violations": 62,
+        "clock_min_period_ps": 1383.14,
+        "fmax_mhz": 722.99
+      }
+    ],
+    "worst_path_1350ps": {
+      "start": "out_col[1]",
+      "end": "out_data[422]"
+    }
+  },
+  "artifact_sha256": {
+    "6_final.gds": "c87ee525fbb3e6838256c32843b9679486fdc8cbb03270e6bfd41fb26e249a75",
+    "6_final.def": "08ec61b681f90c1ce889aa063dc9680de8c19d051ef8e6742a64dd94419d5443",
+    "6_final.spef": "91d5435317bb64116c46e255395b21967033ae33e8c871ec63afe35efaeaf7e7"
+  }
+}

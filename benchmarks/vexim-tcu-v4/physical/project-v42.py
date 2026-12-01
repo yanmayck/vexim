@@ -32,8 +32,11 @@ def power_total(text):
 
 
 def physical(build, variant):
-    scope = Path("asap7/vexim_tcu_v42_tile") / variant
-    orfs = build / "asap7/tile/orfs"
+    tile = build / "asap7/tile"
+    config = (tile / "config.mk").read_text()
+    design = re.search(r"^export DESIGN_NICKNAME = (\w+)$", config, re.M).group(1)
+    scope = Path("asap7") / design / variant
+    orfs = tile / "orfs"
     logs, results = orfs / "logs" / scope, orfs / "results" / scope
     final = read_json(logs / "6_report.json")
     power_log = logs / "power.log"
