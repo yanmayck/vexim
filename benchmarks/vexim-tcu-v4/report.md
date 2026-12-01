@@ -56,10 +56,14 @@ O modelo escala o clock do tile e do L2 à mesma taxa, mantém o leakage e usa a
 | v4.2, 64 tiles | INT4/E8M0 denso | 85,43% | 8,5 MiB | 23,18 | 2,45 | 1,139 | 0,465 |
 | v4.2, 32 tiles | INT4/E8M0 2:4 | 74,78% | 8 MiB | 31,04 | 2,45 | **1,521** | **0,621** |
 | v4.2, 64 tiles | INT4/E8M0 2:4 | 74,78% | 8 MiB | 22,32 | 2,45 | 1,234 | 0,504 |
+| v4.2 SRAM e repouso, 32 tiles | INT4/E8M0 denso | 83,21% | 8,5 MiB | 58,84 | 2,45 | 1,604 | 0,655 |
+| v4.2 SRAM e repouso, 64 tiles | INT4/E8M0 denso | 83,21% | 8,5 MiB | 30,31 | 2,45 | 1,490 | 0,608 |
+| v4.2 SRAM e repouso, 32 tiles | INT4/E8M0 2:4 | 71,44% | 8 MiB | 40,56 | 2,45 | **1,899** | **0,775** |
+| v4.2 SRAM e repouso, 64 tiles | INT4/E8M0 2:4 | 71,44% | 8 MiB | 29,09 | 2,45 | 1,608 | 0,656 |
 | Hailo-10H, referência nominal | INT4 | — | — | — | 2,50 | 40 | 16 |
 | Axelera Metis, referência nominal | INT8 | — | — | — | 14,27 implícitos | 214 | 15 |
 
-As linhas v4.1 reproduzem a projeção anterior com 12 MiB de tráfego após reuso idealizado e sem custo de um L2 físico. As linhas v4.2 incluem o L2 estimado acima. Os tiles e os contornos das SRAMs L2 somam 6,0475 mm² no conjunto de 32 tiles e 11,8939 mm² no conjunto de 64 tiles, antes da área do controlador L2, NoC, PHY e pads. A utilização da tabela vem da malha 2×2 no Verilator. As placas maiores, seus clocks e sua vazão são projeções. TOPS em 2:4 conta operações densas equivalentes. Os números comerciais são picos nominais de referência. [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
+As linhas v4.1 reproduzem a projeção anterior com 12 MiB de tráfego após reuso idealizado e sem custo de um L2 físico. As linhas v4.2 incluem o L2 estimado acima. As linhas com SRAM usam o tile com dreno em SRAM e saída registrada, potência extraída de 156,71 mW e um modelo de repouso da memória. Os tiles e os contornos das SRAMs L2 somam 6,0475 mm² no conjunto de 32 tiles e 11,8939 mm² no conjunto de 64 tiles, antes da área do controlador L2, NoC, PHY e pads. A utilização da tabela vem da malha 2×2 no Verilator. As placas maiores, seus clocks e sua vazão são projeções. TOPS em 2:4 conta operações densas equivalentes. Os números comerciais são picos nominais de referência. [Evidência da variante SRAM](evidence/v42-registered-io.json) · [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
 
 O pico esparso a 740,74 MHz seria de 48,55 TOPS em 32 tiles e 97,09 TOPS em 64 tiles. Escalar os ciclos do RTL reduz esses números a 36,30 e 72,61 TOPS. O L2 compartilhado limita os 64 tiles a 40,96 TOPS nesse clock. A LPDDR5 tem teto de 8,192 TOPS para a intensidade medida de 256 operações por byte. No ponto de 2,45 W, o modelo projeta 1,521 TOPS para 32 tiles com 5,94 GB/s de LPDDR5. As cargas nos trilhos são 0,850 W de base, 0,328 W nos tiles, 0,027 W no L2 e 0,951 W em transferências. O total de 2,156 W passa a 2,45 W na entrada com a eficiência de regulação de 88%. A potência limita o clock nas quatro configurações v4.2. Com 64 tiles, o leakage cresce e a banda compartilhada do L2 reduz o ganho de duplicar a computação. Os 32 tiles esparsos melhoram a projeção anterior em **64%** e continuam abaixo das referências comerciais. [Parcelas por configuração e limites do modelo](evidence/v42-physical.json)
 
@@ -195,6 +199,8 @@ TCU4_PNR_VIRTUAL_KIB=33554432 ORFS_OPENROAD_BIN="$out/openroad-batch8" \
 ```
 
 Na quinta iteração da rota detalhada, as 3.872 marcações estavam concentradas num retângulo de aproximadamente 40 × 14 µm perto dos pinos de entrada no topo. Um teste do posicionador com `-min_distance 0.34` reduziu o máximo de pinos `load_data` em qualquer janela de 20 µm de 196 para 53. O HPWL dos pinos na colocação de teste passou de 76,1 para 101,1 mm. A verificação no OpenDB aplicou 322 mudanças no topo e conferiu as posições de todos os 1.139 pinos de sinal, preservando os demais. É uma medição do posicionamento dos pinos. [Dados e hashes do teste](evidence/v42-registered-io.json)
+
+O ECO que moveu esses pinos depois da primeira rota reduziu as violações extraídas de transição de 92 para 36 e as de capacitância de duas para zero. Setup e hold ficaram positivos até 800 MHz, com Fmax estimado de **893,39 MHz**. A potência foi 156,71 mW no mesmo ponto de 740,74 MHz. A rota incremental verificou conectividade com **6,62 GiB** de RSS. A contagem geométrica subiu de 2.557 para **5.574** no mesmo trecho do die. A tabela de placa conserva a variante com a menor contagem de interconexão entre estes dois GDS. Um novo placement e CTS com o maior espaçamento produziu uma rota global com zero excesso de trilhas e Fmax estimado de **940,87 MHz**. [Comparação das variantes físicas](evidence/v42-registered-io.json)
 
 ```bash
 io_design=$(awk '$2 == "DESIGN_NICKNAME" {print $4}' "$io_tile/config.mk")
