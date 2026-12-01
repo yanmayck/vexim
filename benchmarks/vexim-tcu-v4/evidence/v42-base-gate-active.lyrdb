@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<report-database>
+ <description>ASAP7 GATE.ACTIVE.S.4 diagnostic</description>
+ <original-file/>
+ <generator>klayout_drc.py</generator>
+ <top-cell>vexim_tcu_v42_tile</top-cell>
+ <tags>
+ </tags>
+ <categories>
+  <category>
+   <name>GATE.ACTIVE.S.4</name>
+   <description>Minimum horizontal spacing of 9 nm</description>
+   <categories>
+   </categories>
+  </category>
+ </categories>
+ <cells>
+  <cell>
+   <name>vexim_tcu_v42_tile</name>
+   <variant/>
+   <layout-name/>
+   <references>
+   </references>
+  </cell>
+  <cell>
+   <name>AO211x2_ASAP7_75t_R</name>
+   <variant/>
+   <layout-name>AO211x2_ASAP7_75t_R</layout-name>
+   <references>
+    <ref>
+     <parent>vexim_tcu_v42_tile</parent>
+     <trans>r0 *1 217.08,136.35</trans>
+    </ref>
+   </references>
+  </cell>
+ </cells>
+ <items>
+  <item>
+   <tags/>
+   <category>'GATE.ACTIVE.S.4'</category>
+   <cell>AO211x2_ASAP7_75t_R</cell>
+   <visited>false</visited>
+   <multiplicity>1</multiplicity>
+   <comment/>
+   <image/>
+   <values>
+    <value>polygon: (0.091,0.027;0.091,0.108;0.096,0.108;0.096,0.027)</value>
+   </values>
+  </item>
+ </items>
+</report-database>

@@ -101,6 +101,7 @@ def physical(build, variant):
         "setup_violations": metrics.get(f"{prefix}__timing__drv__setup_violation_count"),
         "hold_violations": metrics.get(f"{prefix}__timing__drv__hold_violation_count"),
         "max_transition_violations": metrics[f"{prefix}__timing__drv__max_slew"],
+        "max_capacitance_violations": metrics[f"{prefix}__timing__drv__max_cap"],
         "timing_at_800_mhz": sweep,
         "global_route_overflow_tracks": int(overflows[-1]) if overflows else None,
         "memory_peaks_aggregate_rss_kib": memory_peaks,

@@ -34,9 +34,13 @@ O ganho vem do reuso oito vezes maior na fronteira LPDDR5. O DMA local continua 
 
 ## Medição física e Roofline da v4.2
 
-O tile passou pela rota global em ASAP7 com 374.995 células padrão, 16 macros de SRAM e die de **0,1827 mm²**, 23,4% maior que o da v4.1. A análise com parasitas estimados deu **758,60 MHz** de Fmax. A 1,35 ns, as folgas foram +31,78 ps de setup e +19,89 ps de hold, com zero violações de setup, hold e transição. A rota global terminou com zero excesso de capacidade e pico agregado de 5,82 GiB. O TritonRoute e a extração SPEF estão em andamento. [Evidência física e projeção](evidence/v42-physical.json)
+O tile passou pela rota global em ASAP7 com 374.995 células padrão, 16 macros de SRAM e die de **0,1827 mm²**, 23,4% maior que o da v4.1. A rota global terminou com zero excesso de capacidade, pico agregado de 5,82 GiB e Fmax estimado de 758,60 MHz. O TritonRoute gravou um checkpoint com GDS e SPEF após a extração RC. O processo de rota detalhada teve pico agregado de **7,39 GiB** e deixou 35 marcações, incluindo 28 curtos, seis violações de espaçamento metálico e uma de espaçamento de fim de linha. Os hashes do GDS, DEF e SPEF estão na evidência. [Medições físicas e projeção](evidence/v42-physical.json)
 
-Com os parasitas da rota global e clock de 740,74 MHz, o OpenSTA estima 172,22, **195,88** e 243,56 mW para atividades de 0,05, 0,10 e 0,20 por ciclo, todas com duty de 0,5. A tabela de placa usa 0,10. A mesma frequência e os ciclos do Verilator dão, por tile, 0,648 TOPS sustentados e 3,31 TOPS/W no GEMM denso, ou 1,134 TOPS equivalentes e 5,79 TOPS/W em 2:4. A potência segue uma estimativa sem vetores da carga.
+Com o SPEF, o Fmax estimado com todas as portas no SDC foi de **679,58 MHz**. A 1,35 ns, o OpenSTA encontrou 25 violações de setup, zero de hold, 92 de transição e três de capacitância. As piores folgas foram −121,50 ps de setup e +16,79 ps de hold. O pior caminho parte de `rst` e termina em `row_enable[3]`. Em uma análise que exclui apenas 19 saídas de diagnóstico, o pior caminho funcional passou de `out_col[1]` a `out_data[428]`, com folga de setup de −72,59 ps e Fmax reportado de **702,94 MHz** no SDC de 1,35 ns. A meta de 740–800 MHz e o fechamento sem violações continuam pendentes. [Comando da análise funcional](physical/timing-functional.tcl)
+
+O diagnóstico independente do KLayout voltou a encontrar uma marcação `GATE.ACTIVE.S.4` dentro da célula de biblioteca `AO211x2_ASAP7_75t_R`, com 5 nm de espaçamento ante o mínimo de 9 nm. O diagnóstico cobre essa regra. As SRAMs do fluxo usam modelos preditivos de LEF e Liberty. [Resultado do diagnóstico](evidence/v42-base-gate-active.lyrdb)
+
+Com os parasitas extraídos e clock de referência de 740,74 MHz, o OpenSTA estima 171,70, **196,37** e 246,12 mW para atividades de 0,05, 0,10 e 0,20 por ciclo, todas com duty de 0,5. A tabela usa 0,10 e escala o consumo dinâmico para o clock de cada cenário. Os ciclos Verilator equivaleriam, no clock de referência, a 0,648 TOPS por tile no GEMM denso ou 1,134 TOPS equivalentes em 2:4. O fechamento de timing ainda limita a operação do tile nessa frequência. A potência segue uma estimativa sem vetores da carga.
 
 O modelo de placa dimensiona dois conjuntos de 36 macros `fakeram7_256x256`, um para leitura e outro para a reposição do próximo painel. As 72 macros fornecem 576 KiB e somam **0,2011 mm²** pelos contornos LEF. O OpenSTA estima **2,128 mW por macro** com a biblioteca de SRAM TT, carga de saída de 1 fF, atividade de 0,10 por ciclo e clock de 740,74 MHz. As macros somam 153,22 mW nesse ponto. A projeção reserva mais 10 mW estáticos e 50 mW dinâmicos para o controlador L2. A área do controlador e da distribuição de dados ainda depende de implementação física.
 
@@ -48,16 +52,16 @@ O modelo escala o clock do tile e do L2 à mesma taxa, mantém o leakage e usa a
 |---|---|---:|---:|---:|---:|---:|---:|
 | v4.1, 32 tiles | INT4/E8M0 2:4 | 7,39% | 12 MiB | 191,67 | 2,45 | 0,929 | 0,379 |
 | v4.1, 64 tiles | INT4/E8M0 2:4 | 7,39% | 12 MiB | 94,57 | 2,45 | 0,916 | 0,374 |
-| v4.2, 32 tiles | INT4/E8M0 denso | 85,43% | 8,5 MiB | 44,79 | 2,45 | 1,254 | 0,512 |
-| v4.2, 64 tiles | INT4/E8M0 denso | 85,43% | 8,5 MiB | 23,20 | 2,45 | 1,140 | 0,465 |
-| v4.2, 32 tiles | INT4/E8M0 2:4 | 74,78% | 8 MiB | 31,05 | 2,45 | **1,522** | **0,621** |
-| v4.2, 64 tiles | INT4/E8M0 2:4 | 74,78% | 8 MiB | 22,34 | 2,45 | 1,235 | 0,504 |
+| v4.2, 32 tiles | INT4/E8M0 denso | 85,43% | 8,5 MiB | 44,76 | 2,45 | 1,253 | 0,511 |
+| v4.2, 64 tiles | INT4/E8M0 denso | 85,43% | 8,5 MiB | 23,18 | 2,45 | 1,139 | 0,465 |
+| v4.2, 32 tiles | INT4/E8M0 2:4 | 74,78% | 8 MiB | 31,04 | 2,45 | **1,521** | **0,621** |
+| v4.2, 64 tiles | INT4/E8M0 2:4 | 74,78% | 8 MiB | 22,32 | 2,45 | 1,234 | 0,504 |
 | Hailo-10H, referência nominal | INT4 | — | — | — | 2,50 | 40 | 16 |
 | Axelera Metis, referência nominal | INT8 | — | — | — | 14,27 implícitos | 214 | 15 |
 
 As linhas v4.1 reproduzem a projeção anterior com 12 MiB de tráfego após reuso idealizado e sem custo de um L2 físico. As linhas v4.2 incluem o L2 estimado acima. Os tiles e os contornos das SRAMs L2 somam 6,0475 mm² no conjunto de 32 tiles e 11,8939 mm² no conjunto de 64 tiles, antes da área do controlador L2, NoC, PHY e pads. A utilização da tabela vem da malha 2×2 no Verilator. As placas maiores, seus clocks e sua vazão são projeções. TOPS em 2:4 conta operações densas equivalentes. Os números comerciais são picos nominais de referência. [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
 
-O pico esparso a 740,74 MHz seria de 48,55 TOPS em 32 tiles e 97,09 TOPS em 64 tiles. Escalar os ciclos do RTL reduz esses números a 36,30 e 72,61 TOPS. O L2 compartilhado limita os 64 tiles a 40,96 TOPS nesse clock. A LPDDR5 tem teto de 8,192 TOPS para a intensidade medida de 256 operações por byte. No ponto de 2,45 W, o modelo projeta 1,522 TOPS para 32 tiles com 5,95 GB/s de LPDDR5. As cargas nos trilhos são 0,850 W de base, 0,327 W nos tiles, 0,027 W no L2 e 0,951 W em transferências. O total de 2,156 W passa a 2,45 W na entrada com a eficiência de regulação de 88%. A potência limita o clock nas quatro configurações v4.2. Com 64 tiles, o leakage cresce e a banda compartilhada do L2 reduz o ganho de duplicar a computação. Os 32 tiles esparsos melhoram a projeção anterior em **64%** e continuam abaixo das referências comerciais. [Parcelas por configuração e limites do modelo](evidence/v42-physical.json)
+O pico esparso a 740,74 MHz seria de 48,55 TOPS em 32 tiles e 97,09 TOPS em 64 tiles. Escalar os ciclos do RTL reduz esses números a 36,30 e 72,61 TOPS. O L2 compartilhado limita os 64 tiles a 40,96 TOPS nesse clock. A LPDDR5 tem teto de 8,192 TOPS para a intensidade medida de 256 operações por byte. No ponto de 2,45 W, o modelo projeta 1,521 TOPS para 32 tiles com 5,94 GB/s de LPDDR5. As cargas nos trilhos são 0,850 W de base, 0,328 W nos tiles, 0,027 W no L2 e 0,951 W em transferências. O total de 2,156 W passa a 2,45 W na entrada com a eficiência de regulação de 88%. A potência limita o clock nas quatro configurações v4.2. Com 64 tiles, o leakage cresce e a banda compartilhada do L2 reduz o ganho de duplicar a computação. Os 32 tiles esparsos melhoram a projeção anterior em **64%** e continuam abaixo das referências comerciais. [Parcelas por configuração e limites do modelo](evidence/v42-physical.json)
 
 ### Reprodução do perfil
 
@@ -94,6 +98,9 @@ TCU4_PNR_VIRTUAL_KIB=33554432 ORFS_OPENROAD_BIN="$out/openroad-batch16" \
   TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4 TCU4_DRT_END_ITER=12 \
   "$bench/physical/route.sh" "$orfs" "$tile/config.mk" |& tee "$out/tile-finish.log"
 "$bench/physical/audit.sh" "$orfs" "$tile/config.mk" base power
+cp "$bench/physical/timing-functional.tcl" "$tile/"
+"$bench/physical/run.sh" "$orfs" "$tile/config.mk" run \
+  RUN_SCRIPT="$tile/timing-functional.tcl" RUN_LOG_NAME_STEM=timing-functional
 python3 "$bench/physical/project-v42.py" "$out" --orfs "$orfs" \
   --baseline "$bench/evidence/v42-benchmark.json"
 ```
@@ -151,13 +158,13 @@ O cenário com repouso mantém 250 mW de host e 50 mW de base para NoC. PHY e LP
 
 | Carga 2:4 | Sistema | 32 tiles (TOPS) | 32 tiles (TOPS/W) | 64 tiles (TOPS) | 64 tiles (TOPS/W) |
 |---|---|---:|---:|---:|---:|
-| GEMM 1024³ | Base fixa | 1,522 | 0,621 | 1,235 | 0,504 |
-| GEMM 1024³ | Com repouso | 1,844 | 0,753 | 1,522 | 0,621 |
+| GEMM 1024³ | Base fixa | 1,521 | 0,621 | 1,234 | 0,504 |
+| GEMM 1024³ | Com repouso | 1,843 | 0,752 | 1,521 | 0,621 |
 | SwiGLU 32×256×512, com spill | Base fixa | 0,316 | 0,129 | 0,299 | 0,122 |
 | SwiGLU 32×256×512, residente | Base fixa | 0,687 | 0,280 | 0,652 | 0,266 |
-| SwiGLU 32×256×512, residente | Com repouso | **0,835** | **0,341** | 0,801 | 0,327 |
+| SwiGLU 32×256×512, residente | Com repouso | **0,834** | **0,341** | 0,801 | 0,327 |
 
-A tabela usa a estimativa elétrica do tile v4.2 da rota global como referência comum. O GEMM usa os ciclos do dreno em registradores, e o SwiGLU usa os ciclos do dreno em SRAM. Os números de placa ainda dependem da implementação dos controladores L2, PHY e NoC. [Resultados da variante SRAM, escalonamento e projeções](evidence/v42-edge.json)
+A tabela usa a estimativa elétrica com SPEF do tile v4.2 como referência comum. O GEMM usa os ciclos do dreno em registradores, e o SwiGLU usa os ciclos do dreno em SRAM. Os números de placa ainda dependem da implementação dos controladores L2, PHY e NoC. [Resultados da variante SRAM, escalonamento e projeções](evidence/v42-edge.json)
 
 ```bash
 edge=build/v42-sram-drain

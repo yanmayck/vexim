@@ -1,32 +1,32 @@
 {
   "tile": {
     "variant": "base",
-    "source": "estimated global-route parasitics and OpenSTA activity 0.10",
+    "source": "extracted SPEF and OpenSTA activity 0.10",
     "period_ps": 1349.9999946056662,
     "power": {
-      "internal_w": 0.142650142,
-      "switching_w": 0.0511224382,
+      "internal_w": 0.142844141,
+      "switching_w": 0.0514158234,
       "leakage_w": 0.00210692687,
-      "total_w": 0.195879504
+      "total_w": 0.196366891
     },
     "power_by_activity": {
       "0.05": {
-        "internal_w": 0.132566333,
-        "switching_w": 0.0375462249,
+        "internal_w": 0.13266401,
+        "switching_w": 0.0369250476,
         "leakage_w": 0.00210692687,
-        "total_w": 0.17221947
+        "total_w": 0.171695977
       },
       "0.10": {
-        "internal_w": 0.142650142,
-        "switching_w": 0.0511224382,
+        "internal_w": 0.142844141,
+        "switching_w": 0.0514158234,
         "leakage_w": 0.00210692687,
-        "total_w": 0.195879504
+        "total_w": 0.196366891
       },
       "0.20": {
-        "internal_w": 0.163182512,
-        "switching_w": 0.078272,
+        "internal_w": 0.163616836,
+        "switching_w": 0.0803952292,
         "leakage_w": 0.00210692687,
-        "total_w": 0.243561432
+        "total_w": 0.246118978
       }
     },
     "die_um2": 182700,
@@ -55,24 +55,36 @@
       "synth__flow__warnings__count:STA-1212": 1001,
       "synth__flow__warnings__type_count": 2
     },
-    "setup_slack_ps": 31.7782,
-    "hold_slack_ps": 19.8931,
-    "fmax_hz": 758598000.0,
-    "setup_violations": 0,
+    "setup_slack_ps": -121.496,
+    "hold_slack_ps": 16.7857,
+    "fmax_hz": 679581000.0,
+    "setup_violations": 25,
     "hold_violations": 0,
-    "max_transition_violations": 0,
-    "timing_at_800_mhz": null,
+    "max_transition_violations": 92,
+    "max_capacitance_violations": 3,
+    "timing_at_800_mhz": {
+      "setup_slack_ps": -201.49582083428925,
+      "hold_slack_ps": 16.785739532136404,
+      "max_transition_violations": 92
+    },
     "global_route_overflow_tracks": 0,
     "memory_peaks_aggregate_rss_kib": {
-      "grt": 6104296
+      "grt": 6104296,
+      "finish": 7744620
     },
-    "route_violations": null,
+    "route_violations": 35,
     "artifact_sha256": {
-      "6_final.gds": null,
-      "6_final.def": null,
-      "6_final.spef": null
+      "6_final.gds": "2cd0445277873c27b8aa793eb6829ceeb073eaffcb2def07bf47fcd5686b5672",
+      "6_final.def": "8767f2298998516d4d87ddf4742a6c53af99c3b9af7821bd8d662fe56ce80766",
+      "6_final.spef": "757ef1a0bb9b19ee3e23d3bd8f3ce535b3428e6cd8c32f574d5d3b79e836809d"
     },
-    "mapped_rtl_source_sha256": "fd1bb4e3512f4f54086b2bb93190a2ccd4e7ddeaa3dc7cd0f5a333b8253f4829"
+    "mapped_rtl_source_sha256": "fd1bb4e3512f4f54086b2bb93190a2ccd4e7ddeaa3dc7cd0f5a333b8253f4829",
+    "route_violations_by_rule": {
+      "Short": 28,
+      "Metal Spacing": 6,
+      "Lef58SpacingEndOfLine": 1
+    },
+    "detailed_route_end_iteration": 12
   },
   "l2": {
     "organization": "two slots, one bank set reads and the other accepts LPDDR refill",
@@ -113,19 +125,19 @@
         "nominal_rtl_tops": 20.736068756218522,
         "nominal_l2_roof_tops": 36.40888903437163,
         "lpddr_roof_tops": 7.710117647058824,
-        "tile_clock_mhz": 44.79030237861701,
+        "tile_clock_mhz": 44.755686114000724,
         "limiting_clock_factor": "board_power",
-        "lpddr_gb_s": 5.203950522275895,
-        "tops": 1.2538459611318862,
+        "lpddr_gb_s": 5.199928639887015,
+        "tops": 1.252876924057483,
         "board_w": 2.45,
-        "tops_per_w": 0.5117738616864841,
+        "tops_per_w": 0.5113783363499931,
         "power_rails_w": {
           "shared_system_static_w": 0.85,
           "tile_leakage_w": 0.06742165984,
-          "tile_dynamic_w": 0.37493851482676016,
+          "tile_dynamic_w": 0.3755910791971667,
           "l2_static_w": 0.019280799424,
-          "l2_dynamic_w": 0.011726942345096646,
-          "lpddr_transfer_w": 0.8326320835641432
+          "l2_dynamic_w": 0.011717879156910815,
+          "lpddr_transfer_w": 0.8319885823819225
         }
       },
       "64": {
@@ -137,19 +149,19 @@
         "nominal_rtl_tops": 41.472137512437044,
         "nominal_l2_roof_tops": 36.40888903437163,
         "lpddr_roof_tops": 7.710117647058824,
-        "tile_clock_mhz": 23.202828780683355,
+        "tile_clock_mhz": 23.18316370444707,
         "limiting_clock_factor": "board_power",
-        "lpddr_gb_s": 4.7333770712594045,
-        "tops": 1.1404654402281482,
+        "lpddr_gb_s": 4.729365395707203,
+        "tops": 1.1394988624009825,
         "board_w": 2.45,
-        "tops_per_w": 0.46549609805230535,
+        "tops_per_w": 0.4651015764901969,
         "power_rails_w": {
           "shared_system_static_w": 0.85,
           "tile_leakage_w": 0.13484331968,
-          "tile_dynamic_w": 0.3884606131599705,
+          "tile_dynamic_w": 0.3891076299346003,
           "l2_static_w": 0.019280799424,
-          "l2_dynamic_w": 0.006074936334525018,
-          "lpddr_transfer_w": 0.7573403314015047
+          "l2_dynamic_w": 0.006069787648247229,
+          "lpddr_transfer_w": 0.7566984633131525
         }
       }
     },
@@ -163,19 +175,19 @@
         "nominal_rtl_tops": 36.30381122687501,
         "nominal_l2_roof_tops": 40.960000163668084,
         "lpddr_roof_tops": 8.192,
-        "tile_clock_mhz": 31.05372245421451,
+        "tile_clock_mhz": 31.037079037094987,
         "limiting_clock_factor": "board_power",
-        "lpddr_gb_s": 5.945107183759853,
-        "tops": 1.5219474390425223,
+        "lpddr_gb_s": 5.941920870143973,
+        "tops": 1.5211317427568574,
         "board_w": 2.45,
-        "tops_per_w": 0.6212030363438866,
+        "tops_per_w": 0.6208700990844316,
         "power_rails_w": {
           "shared_system_static_w": 0.85,
           "tile_leakage_w": 0.06742165984,
-          "tile_dynamic_w": 0.25994994359279233,
+          "tile_dynamic_w": 0.260464111330506,
           "l2_static_w": 0.019280799424,
-          "l2_dynamic_w": 0.008130447741631233,
-          "lpddr_transfer_w": 0.9512171494015764
+          "l2_dynamic_w": 0.008126090182458353,
+          "lpddr_transfer_w": 0.9507073392230359
         }
       },
       "64": {
@@ -187,19 +199,19 @@
         "nominal_rtl_tops": 72.60762245375003,
         "nominal_l2_roof_tops": 40.960000163668084,
         "lpddr_roof_tops": 8.192,
-        "tile_clock_mhz": 22.33886108017091,
+        "tile_clock_mhz": 22.320632639280035,
         "limiting_clock_factor": "board_power",
-        "lpddr_gb_s": 4.825193993316916,
-        "tops": 1.2352496622891307,
+        "lpddr_gb_s": 4.8212566500844884,
+        "tops": 1.234241702421629,
         "board_w": 2.45,
-        "tops_per_w": 0.5041835356282166,
+        "tops_per_w": 0.5037721234373995,
         "power_rails_w": {
           "shared_system_static_w": 0.85,
           "tile_leakage_w": 0.13484331968,
-          "tile_dynamic_w": 0.3739961086004713,
+          "tile_dynamic_w": 0.37463085606582364,
           "l2_static_w": 0.019280799424,
-          "l2_dynamic_w": 0.005848733364822094,
-          "lpddr_transfer_w": 0.7720310389307067
+          "l2_dynamic_w": 0.005843960816658402,
+          "lpddr_transfer_w": 0.771401064013518
         }
       }
     }
@@ -269,5 +281,30 @@
         "dense_equivalent_tops_per_w": 0.3740073010512167
       }
     }
+  },
+  "functional_timing_with_only_diagnostic_ports_excluded": [
+    {
+      "period_ps": 1350,
+      "setup_slack_ps": -72.58693675154814,
+      "hold_slack_ps": 16.785739532136404,
+      "max_transition_violations": 92,
+      "reported_clock_min_period_ps": 1422.59,
+      "reported_fmax_mhz": 702.94
+    },
+    {
+      "period_ps": 1250,
+      "setup_slack_ps": -162.5869445578038,
+      "hold_slack_ps": 16.785739532136404,
+      "max_transition_violations": 92,
+      "reported_clock_min_period_ps": 1412.59,
+      "reported_fmax_mhz": 707.92
+    }
+  ],
+  "independent_klayout_diagnostic": {
+    "rule": "GATE.ACTIVE.S.4",
+    "marker_count": 1,
+    "cell": "AO211x2_ASAP7_75t_R",
+    "spacing_nm": 5,
+    "limit_nm": 9
   }
 }
