@@ -131,7 +131,9 @@ TCU4_PNR_VIRTUAL_KIB=33554432 TCU4_PNR_RSS_KIB=12582912 ORFS_OPENROAD_BIN="$out/
 "$bench/physical/audit.sh" "$orfs" "$tile/config.mk" extracted-eco power
 ```
 
-A rota incremental do ECO terminou com **seis marcações**, contra 35 no layout original, e verificou a conectividade das redes. O pico agregado foi de **8,39 GiB**. As seis marcações ficaram no mesmo corredor entre duas SRAMs de operandos. Após extração, o Fmax com todas as portas caiu para **651,59 MHz**. A 1,35 ns, o OpenSTA reportou −184,70 ps de setup, +16,99 ps de hold, 22 violações de setup, zero de hold e 62 de transição. A análise das portas funcionais encontrou **717,80 MHz** e folga de −43,14 ps. As projeções de placa continuam usando a potência do layout original. [Medições e hashes do ECO](evidence/v42-extracted-eco.json)
+A rota incremental do ECO terminou com **seis marcações**, contra 35 no layout original, e verificou a conectividade das redes. O pico agregado foi de **8,39 GiB**. As seis marcações ficaram no mesmo corredor entre duas SRAMs de operandos. Após extração, o Fmax com todas as portas caiu para **651,59 MHz**. A 1,35 ns, o OpenSTA reportou −184,70 ps de setup, +16,99 ps de hold, 22 violações de setup, zero de hold e 62 de transição. A análise das portas funcionais encontrou **717,80 MHz** e folga de −43,14 ps. O OpenSTA estimou **196,38 mW** a 740,74 MHz com atividade de 0,10 e duty de 0,5. O diagnóstico do KLayout repetiu a marcação em `AO211x2_ASAP7_75t_R`. As projeções de placa continuam usando a potência do layout original. [Medições e hashes do ECO](evidence/v42-extracted-eco.json) · [Diagnóstico do KLayout](evidence/v42-extracted-eco-gate-active.lyrdb)
+
+A retomada até a iteração 24 manteve as seis marcações e gravou outro checkpoint conectado. A alteração do floorplan abaixo aborda a geometria desse corredor desde o placement.
 
 ## Dreno em SRAM, FFN residente e potência em repouso
 
@@ -160,7 +162,7 @@ O OpenSTA usa o clock ideal de 740,74 MHz, atividade de 0,10 por ciclo e duty de
 
 `--registered-io` insere um estágio elástico na saída de 512 bits e registra as portas de diagnóstico. A saída sustenta um beat por ciclo após o primeiro e mantém o dado enquanto o receptor estiver bloqueado. Com `--sram-drain`, o estágio acrescentou um ciclo a cada execução do GEMM 1024³. O resultado ficou em 630.091 ciclos no modo denso e 366.923 em 2:4. As 1.048.576 saídas por modo mantiveram o mesmo SHA-256, e os testes de bloqueio, MLP ONNX, QKV, FFN e outliers passaram. [Medições no Verilator](evidence/v42-registered-io.json)
 
-A configuração física dessa variante pede 12 µm de canal completo entre macros e exclui `AO211x2_ASAP7*` do mapeamento e dos reparos. O espaçamento visa o corredor com as seis marcações, e a exclusão visa a violação encontrada no GDS da célula de biblioteca.
+A configuração física dessa variante pede 12 µm de canal completo entre macros e exclui `AO211x2_ASAP7*` do mapeamento e dos reparos. O espaçamento visa o corredor com as seis marcações, e a exclusão visa a violação encontrada no GDS da célula de biblioteca. A síntese mapeou **274.054 células padrão** (16,1% abaixo do dreno original em registradores) e 18 macros de SRAM, somando **0,08137 mm² de área mapeada**, sem instâncias `AO211x2_ASAP7*`. [Contagem na evidência da variante](evidence/v42-registered-io.json)
 
 ```bash
 io=build/v42-registered-io
@@ -186,13 +188,13 @@ Os dois esquemas produziram as mesmas saídas bit a bit nos dois modos. O cenár
 
 O cenário com repouso mantém 250 mW de host e 50 mW de base para NoC. PHY e LPDDR5 têm orçamentos de 450 mW ativos e 170 mW em repouso. O modelo permite entrar em repouso durante 75% dos intervalos ociosos e calcula a fração de transferência a partir da banda efetivamente usada. Isso reduz a parcela independente de tráfego de 850 para **540 mW**. O restante da potência de PHY e LPDDR5 depende da fração ativa, além dos 20 pJ/bit de transferência. A parcela dinâmica de NoC escala com o clock e com a utilização da porta L2. Esses valores são premissas de placa e incluem uma reserva de atividade durante intervalos curtos.
 
-| Carga 2:4 | Sistema | 32 tiles (TOPS) | 32 tiles (TOPS/W) | 64 tiles (TOPS) | 64 tiles (TOPS/W) |
-|---|---|---:|---:|---:|---:|
-| GEMM 1024³ | Base fixa | 1,521 | 0,621 | 1,234 | 0,504 |
-| GEMM 1024³ | Com repouso | 1,843 | 0,752 | 1,521 | 0,621 |
-| SwiGLU 32×256×512, com spill | Base fixa | 0,316 | 0,129 | 0,299 | 0,122 |
-| SwiGLU 32×256×512, residente | Base fixa | 0,687 | 0,280 | 0,652 | 0,266 |
-| SwiGLU 32×256×512, residente | Com repouso | **0,834** | **0,341** | 0,801 | 0,327 |
+| Carga 2:4 | Sistema | Clock 32 (MHz) | 32 tiles (TOPS) | 32 tiles (TOPS/W) | Clock 64 (MHz) | 64 tiles (TOPS) | 64 tiles (TOPS/W) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| GEMM 1024³ | Base fixa | 31,04 | 1,521 | 0,621 | 22,32 | 1,234 | 0,504 |
+| GEMM 1024³ | Com repouso | 37,61 | 1,843 | 0,752 | 27,50 | 1,521 | 0,621 |
+| SwiGLU 32×256×512, com spill | Base fixa | 24,01 | 0,316 | 0,129 | 11,37 | 0,299 | 0,122 |
+| SwiGLU 32×256×512, residente | Base fixa | 34,80 | 0,687 | 0,280 | 16,51 | 0,652 | 0,266 |
+| SwiGLU 32×256×512, residente | Com repouso | 42,29 | **0,834** | **0,341** | 20,30 | 0,801 | 0,327 |
 
 A tabela usa a estimativa elétrica com SPEF do tile v4.2 como referência comum. O GEMM usa os ciclos do dreno em registradores, e o SwiGLU usa os ciclos do dreno em SRAM. Os números de placa ainda dependem da implementação dos controladores L2, PHY e NoC. [Resultados da variante SRAM, escalonamento e projeções](evidence/v42-edge.json)
 

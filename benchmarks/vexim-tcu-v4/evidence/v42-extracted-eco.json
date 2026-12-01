@@ -96,5 +96,46 @@
     "6_final.gds": "c87ee525fbb3e6838256c32843b9679486fdc8cbb03270e6bfd41fb26e249a75",
     "6_final.def": "08ec61b681f90c1ce889aa063dc9680de8c19d051ef8e6742a64dd94419d5443",
     "6_final.spef": "91d5435317bb64116c46e255395b21967033ae33e8c871ec63afe35efaeaf7e7"
+  },
+  "timing_800mhz": {
+    "setup_slack_ps": -264.7025942356006,
+    "hold_slack_ps": 16.988938102030364,
+    "max_transition_violations": 62
+  },
+  "vectorless_power": {
+    "period_ps": 1350,
+    "duty": 0.5,
+    "by_activity": {
+      "0.05": {
+        "internal_w": 0.132670447,
+        "switching_w": 0.0369262099,
+        "leakage_w": 0.00210695644,
+        "total_w": 0.171703607
+      },
+      "0.10": {
+        "internal_w": 0.142857343,
+        "switching_w": 0.0514202416,
+        "leakage_w": 0.00210695644,
+        "total_w": 0.196384534
+      },
+      "0.20": {
+        "internal_w": 0.163643971,
+        "switching_w": 0.080405809,
+        "leakage_w": 0.00210695644,
+        "total_w": 0.246156737
+      }
+    }
+  },
+  "klayout_diagnostic": {
+    "rule": "GATE.ACTIVE.S.4",
+    "items": 1,
+    "cell": "AO211x2_ASAP7_75t_R",
+    "report_sha256": "31a8897bc512df553cf8020da728c837ebfb6b2223489899583610b3e95d3a73"
+  },
+  "incremental_replay": {
+    "variant": "eco-local",
+    "end_iteration": 24,
+    "route_violations": 6,
+    "route_aggregate_rss_peak_kib": 8261732
   }
 }

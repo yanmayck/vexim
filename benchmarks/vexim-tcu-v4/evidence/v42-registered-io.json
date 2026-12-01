@@ -1408,5 +1408,11 @@
     "drain_compute_overlap_cycles": 49,
     "compared_outputs": 4096,
     "output_sha256": "0fc58528e0975809403ab4791f67c078c1d46138a8986928e186b293cf3a8aa8"
+  },
+  "asap7_synthesis": {
+    "standard_cells": 274054,
+    "sram_macros": 18,
+    "mapped_cell_area_um2": 81366,
+    "mapped_AO211x2_ASAP7_instances": 0
   }
 }
