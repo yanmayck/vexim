@@ -118,6 +118,17 @@ python3 "$bench/physical/project-v42.py" "$out" --orfs "$orfs" --variant repair 
   --baseline "$bench/evidence/v42-benchmark.json"
 ```
 
+Na v4.2, a retomada simples chegou a três marcações e foi abortada pela verificação de conectividade em 23 redes. O ECO subsequente libera os fios das redes com marcações ou falha de conectividade, além dos afetados pela mudança de células. Com o SPEF original carregado, `repair_design` reduziu as violações de transição de 92 para 10. `repair_timing` melhorou a pior folga de setup para −8,51 ps antes do novo roteamento. O ECO usa uma variante própria de layout. [Redes selecionadas no checkpoint](evidence/v42-base-target-nets.txt)
+
+```bash
+cp "$bench/evidence/v42-base-target-nets.txt" "$tile/eco-target-nets.txt"
+python3 "$bench/physical/tune-drt-batch.py" "$out/openroad-stock" "$out/openroad-batch8" --batch-size 8
+TCU4_PNR_VIRTUAL_KIB=33554432 ORFS_OPENROAD_BIN="$out/openroad-batch8" \
+  TCU4_ROUTE_WINDOW=1 TCU4_DRT_THREADS=2 TCU4_ECO_TARGET_NETS="$tile/eco-target-nets.txt" \
+  "$bench/physical/eco.sh" "$orfs" "$tile/config.mk" base extracted-eco extracted
+"$bench/physical/audit.sh" "$orfs" "$tile/config.mk" extracted-eco power
+```
+
 ## Dreno em SRAM, FFN residente e potência em repouso
 
 ### SRAM para resultados prontos

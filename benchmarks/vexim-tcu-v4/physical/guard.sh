@@ -7,7 +7,7 @@ export PATH="/OpenROAD-flow-scripts/tools/install/OpenROAD/bin:/OpenROAD-flow-sc
 orfs=$1
 config=$2
 shift 2
-rss_limit=9961472
+rss_limit=${TCU4_PNR_RSS_KIB:-9961472}
 virtual_limit=${TCU4_PNR_VIRTUAL_KIB:-16777216}
 for arg in "$@"; do
     if [[ $arg == drc ]]; then

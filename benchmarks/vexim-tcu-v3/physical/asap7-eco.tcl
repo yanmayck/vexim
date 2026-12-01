@@ -69,12 +69,40 @@ sample extracted
 if {[info exists ::env(DONT_USE_CELLS)] && $::env(DONT_USE_CELLS) ne ""} {
     set_dont_use $::env(DONT_USE_CELLS)
 }
-repair_design -slew_margin 12
+set extracted_repair [expr {[info exists ::env(TCU_ASAP_EXTRACTED_REPAIR)] &&
+                            $::env(TCU_ASAP_EXTRACTED_REPAIR) == 1}]
+if {$extracted_repair} {
+    repair_design -slew_margin 6 -verbose
+    repair_timing -setup -setup_margin 35 -repair_tns 100 -verbose
+    repair_timing -hold -hold_margin 8 -repair_tns 100 -verbose
+    sample extracted_repaired
+} else {
+    repair_design -slew_margin 12
+}
 detailed_placement
 puts "TCU_ECO stale_wires=[discard_moved_wires $block $locations $original]"
+if {[info exists ::env(TCU_ASAP_TARGET_NETS)] && $::env(TCU_ASAP_TARGET_NETS) ne ""} {
+    set file [open $::env(TCU_ASAP_TARGET_NETS) r]
+    set names [split [string trim [read $file]] "\n"]
+    close $file
+    set removed 0
+    foreach name $names {
+        set net [$block findNet $name]
+        if {$net eq "NULL"} { error "Unknown repair net $name." }
+        set wire [$net getWire]
+        if {![$net isSpecial] && $wire ne "NULL"} {
+            odb::dbWire_destroy $wire
+            incr removed
+        }
+    }
+    puts "TCU_ECO targeted_wires_removed=$removed"
+}
 sample resized
 set_routing_layers -signal $::env(MIN_ROUTING_LAYER)-$::env(MAX_ROUTING_LAYER) \
     -clock $::env(MIN_CLK_ROUTING_LAYER)-$::env(MAX_ROUTING_LAYER)
+if {$extracted_repair} {
+    set_global_routing_layer_adjustment $::env(MIN_ROUTING_LAYER)-$::env(MAX_ROUTING_LAYER) 0.10
+}
 pin_access
 global_route -congestion_iterations 30
 estimate_parasitics -global_routing
