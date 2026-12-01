@@ -90,14 +90,15 @@ cp "$bench/physical/l2-"{power.tcl,probe.v} "$tile/"
 "$bench/physical/run.sh" "$orfs" "$tile/config.mk" run \
   RUN_SCRIPT="$tile/l2-power.tcl" RUN_LOG_NAME_STEM=l2-power |& tee "$out/l2-power.log"
 python3 "$bench/physical/tune-drt-batch.py" "$out/openroad-stock" "$out/openroad-batch16" --batch-size 16
-TCU4_PNR_VIRTUAL_KIB=33554432 ORFS_OPENROAD_BIN="$out/openroad-batch16" TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4 \
+TCU4_PNR_VIRTUAL_KIB=33554432 ORFS_OPENROAD_BIN="$out/openroad-batch16" \
+  TCU4_DRT_STOCK=1 TCU4_DRT_THREADS=4 TCU4_DRT_END_ITER=12 \
   "$bench/physical/route.sh" "$orfs" "$tile/config.mk" |& tee "$out/tile-finish.log"
 "$bench/physical/audit.sh" "$orfs" "$tile/config.mk" base power
 python3 "$bench/physical/project-v42.py" "$out" --orfs "$orfs" \
   --baseline "$bench/evidence/v42-benchmark.json"
 ```
 
-O limite de RSS agregado na rota detalhada é de 9,5 GiB. A primeira tentativa abortou dentro do alocador ao esgotar o espaço virtual de 16 GiB, com pico residente de 6,36 GiB. A reprodução acima usa 32 GiB de espaço de endereçamento virtual e preserva o teto de RSS.
+O limite de RSS agregado na rota detalhada é de 9,5 GiB. A primeira tentativa abortou dentro do alocador ao esgotar o espaço virtual de 16 GiB, com pico residente de 6,36 GiB. Com espaço virtual de 32 GiB, o roteador chegou a 35 marcações, ante 164.202 iniciais. A iteração 13 atingiu 9,5 GiB de RSS antes de gravar o checkpoint. O comando acima para na iteração 12 para gerar um arquivo de retomada e permitir a extração RC antes dos reparos locais. A contagem final de DRC depende de novas medições.
 
 ## Dreno em SRAM, FFN residente e potência em repouso
 

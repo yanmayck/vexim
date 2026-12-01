@@ -6,7 +6,11 @@ load_design 5_1_grt_access.odb
 set_propagated_clock [all_clocks]
 set drc_report [file join $::env(REPORTS_DIR) 5_route_drc.rpt]
 if {$::env(TCU4_DRT_STOCK) == 1} {
-    detailed_route -no_pin_access -verbose 1 -drc_report_iter_step 5 -output_drc $drc_report
+    set limit {}
+    if {[info exists ::env(TCU4_DRT_END_ITER)] && $::env(TCU4_DRT_END_ITER) ne ""} {
+        set limit [list -droute_end_iter $::env(TCU4_DRT_END_ITER)]
+    }
+    detailed_route -no_pin_access -verbose 1 -drc_report_iter_step 5 -output_drc $drc_report {*}$limit
     set observed [list [detailed_route_num_drvs]]
 } else {
     detailed_route -single_step_dr -no_pin_access -verbose 1 -output_drc $drc_report
