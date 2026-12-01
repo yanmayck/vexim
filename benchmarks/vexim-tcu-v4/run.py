@@ -370,10 +370,14 @@ def main(v5=False, fused_benchmark=fused_ffn):
     parser.add_argument("--sram-drain", action="store_true", help="buffer completed v4.2 outputs in SRAM")
     parser.add_argument("--registered-io", action="store_true", help="register v4.2 output and diagnostic ports")
     parser.add_argument("--fused-ffn", action="store_true", help="compare on-chip and spilled SwiGLU FFN schedules")
+    if v5:
+        parser.add_argument("--ffn-tokens", type=int, default=1024, help="v5 SwiGLU batch size (1..4096)")
     parser.add_argument("--gemm1024", action="store_true", help="include the instrumented dense and 2:4 1024-cube GEMM")
     args = parser.parse_args()
     if v5 and args.profile:
         parser.error("the v4.1 profiler is not available for v5")
+    if v5 and not 1 <= args.ffn_tokens <= 4096:
+        parser.error("--ffn-tokens must be between 1 and 4096")
     args.v42 = args.v42 or v5
     if args.sram_drain and not args.v42:
         parser.error("--sram-drain requires --v42")
@@ -396,7 +400,8 @@ def main(v5=False, fused_benchmark=fused_ffn):
         suite["gemm1024"] = gemm1024(runner)
         print("1024-cube dense and sparse RTL outputs match bit for bit", flush=True)
     if args.fused_ffn:
-        suite["fused_ffn"] = fused_benchmark(runner)
+        options = {"tokens": args.ffn_tokens} if v5 else {}
+        suite["fused_ffn"] = fused_benchmark(runner, **options)
         print("Spilled and resident SwiGLU schedules match bit for bit", flush=True)
     suite["outliers"] = stress(runner)
     print("Outlier stresses passed", flush=True)

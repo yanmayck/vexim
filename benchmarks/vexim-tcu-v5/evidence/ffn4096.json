@@ -1,0 +1,861 @@
+{
+  "plan": {
+    "shape": [
+      4096,
+      1024,
+      1024
+    ],
+    "chunk_tokens": 128,
+    "scratch_bytes": 1196032,
+    "dense_weight_bytes": 1769472,
+    "sparse_weight_bytes": 1376256,
+    "stages": [
+      {
+        "name": "up",
+        "resident_a": true,
+        "resident_b": true,
+        "resident_output": true
+      },
+      {
+        "name": "gate",
+        "resident_a": true,
+        "resident_b": true,
+        "resident_output": true
+      },
+      {
+        "name": "down",
+        "resident_a": true,
+        "resident_b": true,
+        "resident_output": true
+      }
+    ],
+    "chunks": [
+      {
+        "row_offset": 0,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 128,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 256,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 384,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 512,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 640,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 768,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 896,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 1024,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 1152,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 1280,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 1408,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 1536,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 1664,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 1792,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 1920,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 2048,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 2176,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 2304,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 2432,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 2560,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 2688,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 2816,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 2944,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 3072,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 3200,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 3328,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 3456,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 3584,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 3712,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 3840,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      },
+      {
+        "row_offset": 3968,
+        "rows": 128,
+        "padded_rows": 128,
+        "packed_input_bytes": 73728,
+        "packed_output_bytes": 73728
+      }
+    ],
+    "l2": {
+      "capacity_bytes": 4194304,
+      "panel_slot_bytes": 294912,
+      "panel_slots": 2,
+      "dense": {
+        "peak_bytes": 3555328,
+        "weight_loads": [
+          {
+            "name": "up",
+            "offset": 589824,
+            "bytes": 589824
+          },
+          {
+            "name": "gate",
+            "offset": 1179648,
+            "bytes": 589824
+          },
+          {
+            "name": "down",
+            "offset": 1769472,
+            "bytes": 589824
+          }
+        ],
+        "scratch": [
+          {
+            "first_step": 0,
+            "last_step": 2,
+            "range": {
+              "name": "activation",
+              "offset": 2433024,
+              "bytes": 73728
+            }
+          },
+          {
+            "first_step": 1,
+            "last_step": 3,
+            "range": {
+              "name": "up_i32",
+              "offset": 2506752,
+              "bytes": 524288
+            }
+          },
+          {
+            "first_step": 2,
+            "last_step": 3,
+            "range": {
+              "name": "gate_i32",
+              "offset": 3031040,
+              "bytes": 524288
+            }
+          },
+          {
+            "first_step": 3,
+            "last_step": 4,
+            "range": {
+              "name": "product",
+              "offset": 2359296,
+              "bytes": 73728
+            }
+          },
+          {
+            "first_step": 4,
+            "last_step": 5,
+            "range": {
+              "name": "output_i32",
+              "offset": 2506752,
+              "bytes": 524288
+            }
+          },
+          {
+            "first_step": 5,
+            "last_step": 6,
+            "range": {
+              "name": "packed_output",
+              "offset": 2433024,
+              "bytes": 73728
+            }
+          }
+        ]
+      },
+      "sparse": {
+        "peak_bytes": 3162112,
+        "weight_loads": [
+          {
+            "name": "up",
+            "offset": 589824,
+            "bytes": 458752
+          },
+          {
+            "name": "gate",
+            "offset": 1048576,
+            "bytes": 458752
+          },
+          {
+            "name": "down",
+            "offset": 1507328,
+            "bytes": 458752
+          }
+        ],
+        "scratch": [
+          {
+            "first_step": 0,
+            "last_step": 2,
+            "range": {
+              "name": "activation",
+              "offset": 2039808,
+              "bytes": 73728
+            }
+          },
+          {
+            "first_step": 1,
+            "last_step": 3,
+            "range": {
+              "name": "up_i32",
+              "offset": 2113536,
+              "bytes": 524288
+            }
+          },
+          {
+            "first_step": 2,
+            "last_step": 3,
+            "range": {
+              "name": "gate_i32",
+              "offset": 2637824,
+              "bytes": 524288
+            }
+          },
+          {
+            "first_step": 3,
+            "last_step": 4,
+            "range": {
+              "name": "product",
+              "offset": 1966080,
+              "bytes": 73728
+            }
+          },
+          {
+            "first_step": 4,
+            "last_step": 5,
+            "range": {
+              "name": "output_i32",
+              "offset": 2113536,
+              "bytes": 524288
+            }
+          },
+          {
+            "first_step": 5,
+            "last_step": 6,
+            "range": {
+              "name": "packed_output",
+              "offset": 2039808,
+              "bytes": 73728
+            }
+          }
+        ]
+      }
+    },
+    "chunk_schedule": [
+      {
+        "step": 0,
+        "op": "dma_load_activation",
+        "from": "lpddr5",
+        "to": "activation"
+      },
+      {
+        "step": 1,
+        "op": "up",
+        "from": "activation",
+        "to": "up_i32"
+      },
+      {
+        "step": 2,
+        "op": "gate",
+        "from": "activation",
+        "to": "gate_i32"
+      },
+      {
+        "step": 3,
+        "op": "silu_multiply_pack",
+        "from": [
+          "up_i32",
+          "gate_i32"
+        ],
+        "to": "product"
+      },
+      {
+        "step": 4,
+        "op": "down",
+        "from": "product",
+        "to": "output_i32"
+      },
+      {
+        "step": 5,
+        "op": "pack_output",
+        "from": "output_i32",
+        "to": "packed_output"
+      },
+      {
+        "step": 6,
+        "op": "dma_store_output",
+        "from": "packed_output",
+        "to": "lpddr5"
+      }
+    ]
+  },
+  "workloads": {
+    "mx4": {
+      "spill": {
+        "compute_active": 6291456,
+        "dma_load_stall": 29472,
+        "drain_stall": 385152,
+        "ctrl_overhead": 835680,
+        "logical_dense_ops": 25769803776,
+        "dma_read_bytes": 339738624,
+        "dma_write_bytes": 50331648,
+        "scale_bytes": 37748736,
+        "compared_outputs": 12582912,
+        "dma_compute_overlap_cycles": 3267456,
+        "drain_compute_overlap_cycles": 341376,
+        "mode": "mx4",
+        "shape": [
+          4096,
+          1024,
+          1024
+        ],
+        "cycles": 10251264,
+        "rtl_cycles": 7541760,
+        "rtl_array_utilization": 0.8342158859470469,
+        "array_utilization": 0.6137249026071322,
+        "epilogue_cycles": 262144,
+        "lpddr_transfer_cycles": 2447360,
+        "lpddr_read_bytes": 40042496,
+        "lpddr_write_bytes": 38273024,
+        "lpddr_traffic_bytes": {
+          "read": {
+            "weights": 1769472,
+            "up_gate_i32": 33554432,
+            "swiglu_payload": 2359296,
+            "packed_input": 2359296
+          },
+          "write": {
+            "up_i32": 16777216,
+            "gate_i32": 16777216,
+            "swiglu_payload": 2359296,
+            "packed_output": 2359296
+          }
+        },
+        "lpddr_ops_per_byte": 329.0510460251046,
+        "l2_epilogue_bytes": 19136512,
+        "l2_epilogue_traffic_bytes": {
+          "pack_source_read": 16777216,
+          "packed_output_write": 2359296
+        },
+        "resident_bytes": 2965504,
+        "stages": {
+          "up": {
+            "compute_active": 2097152,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 113246208,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1089152,
+            "drain_compute_overlap_cycles": 113792,
+            "cycles": 2513920
+          },
+          "gate": {
+            "compute_active": 2097152,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 113246208,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1089152,
+            "drain_compute_overlap_cycles": 113792,
+            "cycles": 2513920
+          },
+          "down": {
+            "compute_active": 2097152,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 113246208,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1089152,
+            "drain_compute_overlap_cycles": 113792,
+            "cycles": 2513920
+          }
+        },
+        "final_outputs": 4194304,
+        "output_sha256": {
+          "up": "07daf460eaa2344188a266661fdd2cb094088343f2888ab4374a6de3e8e09aa0",
+          "gate": "8d93cc952352e6347c31767686bd7b9324aa6941d2dfa1b49aebdbc88392af54",
+          "down": "af611b747155a569e42b64a53fbc3dacd942d441b1bfb53f4356f55170075568",
+          "packed": "076939cf304133c82960f13eb7e012424ee443234838733e396e3331e6465d5d"
+        }
+      },
+      "resident": {
+        "compute_active": 6291456,
+        "dma_load_stall": 29472,
+        "drain_stall": 385152,
+        "ctrl_overhead": 835680,
+        "logical_dense_ops": 25769803776,
+        "dma_read_bytes": 339738624,
+        "dma_write_bytes": 50331648,
+        "scale_bytes": 37748736,
+        "compared_outputs": 12582912,
+        "dma_compute_overlap_cycles": 3267456,
+        "drain_compute_overlap_cycles": 341376,
+        "mode": "mx4",
+        "shape": [
+          4096,
+          1024,
+          1024
+        ],
+        "cycles": 8006656,
+        "rtl_cycles": 7541760,
+        "rtl_array_utilization": 0.8342158859470469,
+        "array_utilization": 0.7857782325105512,
+        "epilogue_cycles": 262144,
+        "lpddr_transfer_cycles": 202752,
+        "lpddr_read_bytes": 4128768,
+        "lpddr_write_bytes": 2359296,
+        "lpddr_traffic_bytes": {
+          "read": {
+            "weights": 1769472,
+            "packed_input": 2359296
+          },
+          "write": {
+            "packed_output": 2359296
+          }
+        },
+        "lpddr_ops_per_byte": 3971.878787878788,
+        "l2_epilogue_bytes": 55050240,
+        "l2_epilogue_traffic_bytes": {
+          "swiglu_source_reads": 33554432,
+          "swiglu_payload_write": 2359296,
+          "pack_source_read": 16777216,
+          "packed_output_write": 2359296
+        },
+        "resident_bytes": 2965504,
+        "stages": {
+          "up": {
+            "compute_active": 2097152,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 113246208,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1089152,
+            "drain_compute_overlap_cycles": 113792,
+            "cycles": 2513920
+          },
+          "gate": {
+            "compute_active": 2097152,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 113246208,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1089152,
+            "drain_compute_overlap_cycles": 113792,
+            "cycles": 2513920
+          },
+          "down": {
+            "compute_active": 2097152,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 113246208,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1089152,
+            "drain_compute_overlap_cycles": 113792,
+            "cycles": 2513920
+          }
+        },
+        "final_outputs": 4194304,
+        "output_sha256": {
+          "up": "07daf460eaa2344188a266661fdd2cb094088343f2888ab4374a6de3e8e09aa0",
+          "gate": "8d93cc952352e6347c31767686bd7b9324aa6941d2dfa1b49aebdbc88392af54",
+          "down": "af611b747155a569e42b64a53fbc3dacd942d441b1bfb53f4356f55170075568",
+          "packed": "076939cf304133c82960f13eb7e012424ee443234838733e396e3331e6465d5d"
+        }
+      }
+    },
+    "mx4-2:4": {
+      "spill": {
+        "compute_active": 3145728,
+        "dma_load_stall": 29472,
+        "drain_stall": 385152,
+        "ctrl_overhead": 835680,
+        "logical_dense_ops": 25769803776,
+        "dma_read_bytes": 314572800,
+        "dma_write_bytes": 50331648,
+        "scale_bytes": 37748736,
+        "compared_outputs": 12582912,
+        "dma_compute_overlap_cycles": 2938272,
+        "drain_compute_overlap_cycles": 316992,
+        "mode": "mx4-2:4",
+        "shape": [
+          4096,
+          1024,
+          1024
+        ],
+        "cycles": 7093248,
+        "rtl_cycles": 4396032,
+        "rtl_array_utilization": 0.7155835080363382,
+        "array_utilization": 0.44348202685145083,
+        "epilogue_cycles": 262144,
+        "lpddr_transfer_cycles": 2435072,
+        "lpddr_read_bytes": 39649280,
+        "lpddr_write_bytes": 38273024,
+        "lpddr_traffic_bytes": {
+          "read": {
+            "weights": 1376256,
+            "up_gate_i32": 33554432,
+            "swiglu_payload": 2359296,
+            "packed_input": 2359296
+          },
+          "write": {
+            "up_i32": 16777216,
+            "gate_i32": 16777216,
+            "swiglu_payload": 2359296,
+            "packed_output": 2359296
+          }
+        },
+        "lpddr_ops_per_byte": 330.7115222876367,
+        "l2_epilogue_bytes": 19136512,
+        "l2_epilogue_traffic_bytes": {
+          "pack_source_read": 16777216,
+          "packed_output_write": 2359296
+        },
+        "resident_bytes": 2572288,
+        "stages": {
+          "up": {
+            "compute_active": 1048576,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 104857600,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 979424,
+            "drain_compute_overlap_cycles": 105664,
+            "cycles": 1465344
+          },
+          "gate": {
+            "compute_active": 1048576,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 104857600,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 979424,
+            "drain_compute_overlap_cycles": 105664,
+            "cycles": 1465344
+          },
+          "down": {
+            "compute_active": 1048576,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 104857600,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 979424,
+            "drain_compute_overlap_cycles": 105664,
+            "cycles": 1465344
+          }
+        },
+        "final_outputs": 4194304,
+        "output_sha256": {
+          "up": "159a6941aac2809400daccd34ddcae4c2fc3c4b70906c54448737cf5f3159842",
+          "gate": "34b51a64ced1574b54eacecd7452b3fda2b49c99d845572b66adb33083695cf8",
+          "down": "dcdf3b2c1006e0ecb4c31a5f8d0310af236df39f88d4b7e6b9ad799b4f1f730f",
+          "packed": "889f0e94e55110c5302d50259ad98b0daa606fd72d54867623e4bff92fa72536"
+        }
+      },
+      "resident": {
+        "compute_active": 3145728,
+        "dma_load_stall": 29472,
+        "drain_stall": 385152,
+        "ctrl_overhead": 835680,
+        "logical_dense_ops": 25769803776,
+        "dma_read_bytes": 314572800,
+        "dma_write_bytes": 50331648,
+        "scale_bytes": 37748736,
+        "compared_outputs": 12582912,
+        "dma_compute_overlap_cycles": 2938272,
+        "drain_compute_overlap_cycles": 316992,
+        "mode": "mx4-2:4",
+        "shape": [
+          4096,
+          1024,
+          1024
+        ],
+        "cycles": 4848640,
+        "rtl_cycles": 4396032,
+        "rtl_array_utilization": 0.7155835080363382,
+        "array_utilization": 0.6487856388595565,
+        "epilogue_cycles": 262144,
+        "lpddr_transfer_cycles": 190464,
+        "lpddr_read_bytes": 3735552,
+        "lpddr_write_bytes": 2359296,
+        "lpddr_traffic_bytes": {
+          "read": {
+            "weights": 1376256,
+            "packed_input": 2359296
+          },
+          "write": {
+            "packed_output": 2359296
+          }
+        },
+        "lpddr_ops_per_byte": 4228.129032258064,
+        "l2_epilogue_bytes": 55050240,
+        "l2_epilogue_traffic_bytes": {
+          "swiglu_source_reads": 33554432,
+          "swiglu_payload_write": 2359296,
+          "pack_source_read": 16777216,
+          "packed_output_write": 2359296
+        },
+        "resident_bytes": 2572288,
+        "stages": {
+          "up": {
+            "compute_active": 1048576,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 104857600,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 979424,
+            "drain_compute_overlap_cycles": 105664,
+            "cycles": 1465344
+          },
+          "gate": {
+            "compute_active": 1048576,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 104857600,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 979424,
+            "drain_compute_overlap_cycles": 105664,
+            "cycles": 1465344
+          },
+          "down": {
+            "compute_active": 1048576,
+            "dma_load_stall": 9824,
+            "drain_stall": 128384,
+            "ctrl_overhead": 278560,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 104857600,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 12582912,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 979424,
+            "drain_compute_overlap_cycles": 105664,
+            "cycles": 1465344
+          }
+        },
+        "final_outputs": 4194304,
+        "output_sha256": {
+          "up": "159a6941aac2809400daccd34ddcae4c2fc3c4b70906c54448737cf5f3159842",
+          "gate": "34b51a64ced1574b54eacecd7452b3fda2b49c99d845572b66adb33083695cf8",
+          "down": "dcdf3b2c1006e0ecb4c31a5f8d0310af236df39f88d4b7e6b9ad799b4f1f730f",
+          "packed": "889f0e94e55110c5302d50259ad98b0daa606fd72d54867623e4bff92fa72536"
+        }
+      }
+    }
+  },
+  "lpddr_bytes_per_cycle": 32,
+  "modeled_epilogue_lanes": 32
+}

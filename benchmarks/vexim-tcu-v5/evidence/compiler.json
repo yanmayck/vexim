@@ -6,6 +6,10 @@
   ],
   "mode": "mx4-2:4",
   "format": "VXM5",
+  "command_args": ["--v42", "1024", "1024", "1024", "mx4-2:4", "16", "i8", "a.bin", "b.bin", "commands.vxm5"],
+  "input_source": "gemm1024() in benchmarks/vexim-tcu-v4/run.py, NumPy seed 2068",
+  "baseline_commit": "44f60e6387246c45d8ad4fc1023538b535014425",
+  "optimized_commit": "64b802b7de9f47c4eb2380497220e7f454a45ad0",
   "operands_sha256": {
     "a.bin": "b0fcad1a338fbfaa5d8ae7b7ec9c6bcb3abe6b6559f7de0b1efda4bded906de6",
     "b.bin": "3a59f6531bdeb49b0458ee7a3372ac5ab8870debe9096d4bde07774524b04e33"
