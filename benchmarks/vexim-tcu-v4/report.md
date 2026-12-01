@@ -100,6 +100,17 @@ python3 "$bench/physical/project-v42.py" "$out" --orfs "$orfs" \
 
 O limite de RSS agregado na rota detalhada é de 9,5 GiB. A primeira tentativa abortou dentro do alocador ao esgotar o espaço virtual de 16 GiB, com pico residente de 6,36 GiB. Com espaço virtual de 32 GiB, o roteador chegou a 35 marcações, ante 164.202 iniciais. A iteração 13 atingiu 9,5 GiB de RSS antes de gravar o checkpoint. O comando acima para na iteração 12 para gerar um arquivo de retomada e permitir a extração RC antes dos reparos locais. A contagem final de DRC depende de novas medições.
 
+Os reparos locais leem `5_2_route.odb` e escrevem em uma nova variante. Em um teste com o checkpoint da v4.1, a retomada preservou a conectividade, manteve zero marcações do TritonRoute e gerou outro GDS e SPEF, com Fmax de 820,01 MHz.
+
+```bash
+TCU4_PNR_VIRTUAL_KIB=33554432 ORFS_OPENROAD_BIN="$out/openroad-batch16" \
+  TCU4_DRT_RESUME=1 TCU4_ROUTE_WINDOW=1 TCU4_DRT_THREADS=2 \
+  "$bench/physical/route.sh" "$orfs" "$tile/config.mk" repair base |& tee "$out/tile-repair.log"
+"$bench/physical/audit.sh" "$orfs" "$tile/config.mk" repair power
+python3 "$bench/physical/project-v42.py" "$out" --orfs "$orfs" --variant repair \
+  --baseline "$bench/evidence/v42-benchmark.json"
+```
+
 ## Dreno em SRAM, FFN residente e potência em repouso
 
 ### SRAM para resultados prontos

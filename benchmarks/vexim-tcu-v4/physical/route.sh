@@ -12,12 +12,21 @@ work=$(dirname "$config")
 design=$(awk '$2 == "DESIGN_NICKNAME" {print $4}' "$config")
 variant=${3:-base}
 input=${4:-$variant}
+resume=${TCU4_DRT_RESUME:-0}
+stock=${TCU4_DRT_STOCK:-0}
 r="$work/orfs/results/asap7/$design/$variant"
 cp "$bin/detail.tcl" "$work/detail.tcl"
 cp "$bin/pin_access.tcl" "$work/pin_access.tcl"
 grt="$work/orfs/results/asap7/$design/$input/5_1_grt"
 access="$r/5_1_grt_access"
-if [[ ! -s "$access.odb" || ! -s "$access.sdc" ||
+if [[ $resume == 1 ]]; then
+    if [[ $input == "$variant" || $stock != 0 ]]; then
+        echo 'Checkpoint repair requires a new variant and the bounded routing steps.' >&2
+        exit 2
+    fi
+    seed="$work/orfs/results/asap7/$design/$input/5_2_route"
+    [[ -s "$seed.odb" && -s "$seed.sdc" ]]
+elif [[ ! -s "$access.odb" || ! -s "$access.sdc" ||
       "$grt.odb" -nt "$access.odb" || "$grt.sdc" -nt "$access.sdc" ]]; then
     ORFS_THREADS="${TCU4_ACCESS_THREADS:-4}" "$bin/run.sh" "$orfs" "$config" run \
         FLOW_VARIANT="$variant" FLOW_INPUT_VARIANT="$input" \
@@ -26,7 +35,7 @@ fi
 ORFS_THREADS="${TCU4_DRT_THREADS:-2}" "$bin/run.sh" "$orfs" "$config" run \
     FLOW_VARIANT="$variant" FLOW_INPUT_VARIANT="$input" RUN_SCRIPT="$work/detail.tcl" \
     RUN_LOG_NAME_STEM=5_2_route TCU4_ROUTE_WINDOW="${TCU4_ROUTE_WINDOW:-2}" \
-    TCU4_DRT_STOCK="${TCU4_DRT_STOCK:-0}" TCU4_DRT_END_ITER="${TCU4_DRT_END_ITER:-}"
+    TCU4_DRT_STOCK="$stock" TCU4_DRT_END_ITER="${TCU4_DRT_END_ITER:-}" TCU4_DRT_RESUME="$resume"
 # The checkpoint was produced by the same router with smaller work windows.
 args=(-o "$r/5_2_route.odb" -o "$r/5_2_route.sdc")
 if [[ $variant != "$input" ]]; then

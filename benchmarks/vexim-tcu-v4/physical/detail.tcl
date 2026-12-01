@@ -2,7 +2,12 @@
 # The nine step_dr arguments follow FlexDR::SearchRepairArgs in OpenROAD.
 utl::set_metrics_stage "detailedroute__{}"
 source $::env(SCRIPTS_DIR)/load.tcl
-load_design 5_1_grt_access.odb
+set resume [expr {[info exists ::env(TCU4_DRT_RESUME)] && $::env(TCU4_DRT_RESUME) == 1}]
+if {$resume} {
+    load_stage_input 5_2_route.odb
+} else {
+    load_design 5_1_grt_access.odb
+}
 set_propagated_clock [all_clocks]
 set drc_report [file join $::env(REPORTS_DIR) 5_route_drc.rpt]
 if {$::env(TCU4_DRT_STOCK) == 1} {
@@ -20,7 +25,11 @@ if {$::env(TCU4_DRT_STOCK) == 1} {
         error "TCU4_ROUTE_WINDOW must be 1, 2, 3 or 4."
     }
     set observed {}
-    drt::step_dr $window 0 3 8 0 8 0.95 1 true
+    if {$resume} {
+        drt::step_dr $window 0 3 8 0 8 0.95 0 false
+    } else {
+        drt::step_dr $window 0 3 8 0 8 0.95 1 true
+    }
     set count [detailed_route_num_drvs]
     lappend observed $count
     puts "TCU4 detailed routing markers: $count"

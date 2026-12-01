@@ -38,12 +38,14 @@ def physical(build, variant):
     final = read_json(logs / "6_report.json")
     power_log = logs / "power.log"
     global_route_log = logs / "5_1_grt.log"
+    if not global_route_log.is_file():
+        global_route_log = logs.parent / "base/5_1_grt.log"
     overflows = []
     if global_route_log.is_file():
         overflows = re.findall(r"^Total\s+\d+\s+\d+\s+[.\d]+%\s+\d+\s*/\s*\d+\s*/\s*(\d+)",
                                global_route_log.read_text(), re.M)
     memory_peaks = {}
-    for stage in ("grt", "finish"):
+    for stage in ("grt", "finish", "repair"):
         stage_log = build / f"tile-{stage}.log"
         if stage_log.is_file():
             peaks = re.findall(r"TCU4 sampled aggregate RSS peak: (\d+) KiB", stage_log.read_text())
@@ -92,7 +94,7 @@ def physical(build, variant):
         "die_um2": metrics[f"{prefix}__design__die__area"],
         "standard_cells": metrics[f"{prefix}__design__instance__count__stdcell"],
         "macros": metrics[f"{prefix}__design__instance__count__macros"],
-        "synthesis": read_json(logs / "1_synth.json"),
+        "synthesis": read_json(logs / "1_synth.json") or read_json(logs.parent / "base/1_synth.json"),
         "setup_slack_ps": metrics[f"{prefix}__timing__setup__ws"],
         "hold_slack_ps": metrics[f"{prefix}__timing__hold__ws"],
         "fmax_hz": metrics[f"{prefix}__timing__fmax"],
