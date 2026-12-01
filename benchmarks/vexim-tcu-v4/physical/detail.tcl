@@ -15,6 +15,11 @@ if {$::env(TCU4_DRT_STOCK) == 1} {
     if {[info exists ::env(TCU4_DRT_END_ITER)] && $::env(TCU4_DRT_END_ITER) ne ""} {
         set limit [list -droute_end_iter $::env(TCU4_DRT_END_ITER)]
     }
+    if {[info exists ::env(TCU4_DRT_SNAPSHOT_DIR)] && $::env(TCU4_DRT_SNAPSHOT_DIR) ne ""} {
+        file mkdir $::env(TCU4_DRT_SNAPSHOT_DIR)
+        detailed_route_debug -snapshot_dir $::env(TCU4_DRT_SNAPSHOT_DIR)
+        set_debug_level DRT snapshot 1
+    }
     detailed_route -no_pin_access -verbose 1 -drc_report_iter_step 5 -output_drc $drc_report {*}$limit
     set observed [list [detailed_route_num_drvs]]
 } else {

@@ -120,11 +120,13 @@ python3 "$bench/physical/project-v42.py" "$out" --orfs "$orfs" --variant repair 
 
 Na v4.2, a retomada simples chegou a três marcações e foi abortada pela verificação de conectividade em 23 redes. O ECO subsequente libera os fios das redes com marcações ou falha de conectividade, além dos afetados pela mudança de células. Com o SPEF original carregado, `repair_design` reduziu as violações de transição de 92 para 10. `repair_timing` melhorou a pior folga de setup para −8,51 ps antes do novo roteamento. O ECO usa uma variante própria de layout. [Redes selecionadas no checkpoint](evidence/v42-base-target-nets.txt)
 
+As janelas manuais de uma célula acumularam 620.456 marcações aos primeiros 10% do passe inicial e foram interrompidas. A estratégia padrão do TritonRoute detectou 487 redes sem rota no checkpoint misto e usou o modo incremental. Aos 10% do primeiro passe, registrou 783 marcações. O limite de RSS da tentativa de ECO abaixo é de 12 GiB. O fluxo original que gerou o GDS medido continua com limite de 9,5 GiB. `TCU4_DRT_SNAPSHOT_DIR` é opcional e grava um ODB com as marcações após cada iteração enquanto restarem violações.
+
 ```bash
 cp "$bench/evidence/v42-base-target-nets.txt" "$tile/eco-target-nets.txt"
 python3 "$bench/physical/tune-drt-batch.py" "$out/openroad-stock" "$out/openroad-batch8" --batch-size 8
-TCU4_PNR_VIRTUAL_KIB=33554432 ORFS_OPENROAD_BIN="$out/openroad-batch8" \
-  TCU4_ROUTE_WINDOW=1 TCU4_DRT_THREADS=2 TCU4_ECO_TARGET_NETS="$tile/eco-target-nets.txt" \
+TCU4_PNR_VIRTUAL_KIB=33554432 TCU4_PNR_RSS_KIB=12582912 ORFS_OPENROAD_BIN="$out/openroad-batch8" \
+  TCU4_DRT_STOCK=1 TCU4_DRT_END_ITER=12 TCU4_DRT_THREADS=4 TCU4_ECO_TARGET_NETS="$tile/eco-target-nets.txt" \
   "$bench/physical/eco.sh" "$orfs" "$tile/config.mk" base extracted-eco extracted
 "$bench/physical/audit.sh" "$orfs" "$tile/config.mk" extracted-eco power
 ```
