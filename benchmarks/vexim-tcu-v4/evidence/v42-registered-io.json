@@ -1423,5 +1423,114 @@
       "leakage_w": 0.00234961207,
       "total_w": 0.0985372365
     }
+  },
+  "asap7_clock_tree": {
+    "fmax": 949068000.0,
+    "setup__ws": 296.335,
+    "hold__ws": 19.8518,
+    "drv__max_slew": 0
+  },
+  "asap7_global_route": {
+    "period_ps": 1350,
+    "overflow_tracks": 0,
+    "macro_minimum_gap_um": 11.976,
+    "aggregate_rss_peak_kib": 5377760,
+    "metrics": {
+      "timing__setup__tns": 0,
+      "timing__hold__tns": 0,
+      "timing__setup__ws": 342.551,
+      "timing__hold__ws": 20.001,
+      "timing__fmax__clock:clk": 992606000.0,
+      "timing__fmax": 992606000.0,
+      "timing__drv__max_slew_limit": 0.350139,
+      "timing__drv__max_slew": 0,
+      "timing__drv__max_cap_limit": 0.0430359,
+      "timing__drv__max_cap": 0,
+      "timing__drv__max_fanout_limit": 0,
+      "timing__drv__max_fanout": 0,
+      "timing__drv__setup_violation_count": 0,
+      "timing__drv__hold_violation_count": 0,
+      "design__die__area": 182700,
+      "design__instance__count__stdcell": 321757,
+      "design__instance__count__macros": 18
+    },
+    "grt_odb_sha256": "c127dcf9c09ed8db7251e7c2ea9de04a22b990dd00014e44be138bb1d1984289",
+    "vectorless_power": {
+      "duty": 0.5,
+      "by_activity": {
+        "0.05": {
+          "internal_w": 0.103664562,
+          "switching_w": 0.0296605434,
+          "leakage_w": 0.00235627359,
+          "total_w": 0.135681376
+        },
+        "0.10": {
+          "internal_w": 0.112399787,
+          "switching_w": 0.0415233448,
+          "leakage_w": 0.00235627359,
+          "total_w": 0.1562794
+        },
+        "0.20": {
+          "internal_w": 0.129775181,
+          "switching_w": 0.0652488172,
+          "leakage_w": 0.00235627359,
+          "total_w": 0.197380275
+        }
+      }
+    },
+    "sparse_gemm_standby_projection": {
+      "32": {
+        "tiles": 32,
+        "tile_die_sum_mm2": 5.8464,
+        "l2_macro_footprint_mm2": 0.201096,
+        "external_ops_per_byte": 256.0,
+        "nominal_peak_tops": 48.54518537916217,
+        "nominal_rtl_tops": 34.68256030838919,
+        "nominal_l2_roof_tops": 40.960000163668084,
+        "lpddr_roof_tops": 8.192,
+        "tile_clock_mhz": 40.58009756572478,
+        "limiting_clock_factor": "board_power",
+        "lpddr_gb_s": 7.421950241998879,
+        "tops": 1.9000192619517133,
+        "board_w": 2.45,
+        "tops_per_w": 0.7755180661027401,
+        "power_rails_w": {
+          "shared_system_static_w": 0.54,
+          "tile_leakage_w": 0.07540075488,
+          "tile_dynamic_w": 0.26983650797483943,
+          "l2_static_w": 0.019280799424,
+          "l2_dynamic_w": 0.010624631655508485,
+          "lpddr_transfer_w": 1.1875120387198208,
+          "lpddr_phy_awake_above_base_w": 0.04870654846311765,
+          "noc_dynamic_w": 0.004638718882713894
+        }
+      },
+      "64": {
+        "tiles": 64,
+        "tile_die_sum_mm2": 11.6928,
+        "l2_macro_footprint_mm2": 0.201096,
+        "external_ops_per_byte": 256.0,
+        "nominal_peak_tops": 97.09037075832434,
+        "nominal_rtl_tops": 69.36512061677838,
+        "nominal_l2_roof_tops": 40.960000163668084,
+        "lpddr_roof_tops": 8.192,
+        "tile_clock_mhz": 29.108562642705724,
+        "limiting_clock_factor": "board_power",
+        "lpddr_gb_s": 6.2874495308244365,
+        "tops": 1.6095870798910559,
+        "board_w": 2.4499999999999997,
+        "tops_per_w": 0.65697431832288,
+        "power_rails_w": {
+          "shared_system_static_w": 0.54,
+          "tile_leakage_w": 0.15080150976,
+          "tile_dynamic_w": 0.3871135540250045,
+          "l2_static_w": 0.019280799424,
+          "l2_dynamic_w": 0.007621168371986868,
+          "lpddr_transfer_w": 1.0059919249319098,
+          "lpddr_phy_awake_above_base_w": 0.041261387546035366,
+          "noc_dynamic_w": 0.003929655941063143
+        }
+      }
+    }
   }
 }

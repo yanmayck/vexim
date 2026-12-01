@@ -164,6 +164,10 @@ O OpenSTA usa o clock ideal de 740,74 MHz, atividade de 0,10 por ciclo e duty de
 
 A configuração física dessa variante pede 12 µm de canal completo entre macros e exclui `AO211x2_ASAP7*` do mapeamento e dos reparos. O espaçamento visa o corredor com as seis marcações, e a exclusão visa a violação encontrada no GDS da célula de biblioteca. A síntese mapeou **274.054 células padrão** (16,1% abaixo do dreno original em registradores) e 18 macros de SRAM, somando **0,08137 mm² de área mapeada**, sem instâncias `AO211x2_ASAP7*`. Com a mesma anotação de atividade da tabela acima, o OpenSTA estimou **98,54 mW** antes da CTS e da extração dos fios. [Contagem e potência da netlist](evidence/v42-registered-io.json)
 
+O floorplan posicionou as 18 macros com vão mínimo de 11,976 µm após ajuste à grade. A rota global terminou com **321.757 células padrão**, zero excesso de trilhas e pico de **5,13 GiB** de RSS. A STA com parasitas estimados reportou **992,61 MHz** de Fmax, +342,55 ps de setup e +20,00 ps de hold no SDC de 1,35 ns. As contagens de setup, hold, transição e capacitância foram zero nessa etapa. A rota detalhada e o SPEF determinam a frequência final dessa variante. [Métricas da rota global](evidence/v42-registered-io.json)
+
+Com os parasitas estimados da rota global, o OpenSTA calculou 135,68, **156,28** e 197,38 mW para atividades de 0,05, 0,10 e 0,20 por ciclo, com duty de 0,5. Usando a estimativa intermediária e os ciclos do dreno registrado, o modelo de repouso a 2,45 W daria 1,900 TOPS esparsos em 32 tiles e 1,610 em 64. A tabela de placa abaixo usa a potência já extraída do layout original como referência.
+
 ```bash
 io=build/v42-registered-io
 python3 "$bench/run.py" "$io" --v42 --sram-drain --registered-io --gemm1024 --fused-ffn
