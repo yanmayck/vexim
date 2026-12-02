@@ -24,7 +24,7 @@ foreach {path duty} $tcu51_icg_activity {
     set_power_activity -pins [list $pin] -activity [expr {2 * $duty}] -duty [expr {$duty / 2}]
     incr annotated
 }
-puts "TCU51_ACTIVITY gates=$annotated expected=[expr {[llength $tcu51_icg_activity] / 2}] payload_ports=[llength $payload] payload_transitions=$tcu51_payload_activity"
+puts "TCU51_ACTIVITY tokens=$tcu51_workload_tokens gates=$annotated expected=[expr {[llength $tcu51_icg_activity] / 2}] payload_ports=[llength $payload] payload_transitions=$tcu51_payload_activity"
 if {[llength $missing]} {
     puts "TCU51_MISSING_GATES $missing"
 }

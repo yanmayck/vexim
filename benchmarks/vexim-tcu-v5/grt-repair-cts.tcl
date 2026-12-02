@@ -7,7 +7,9 @@ report_worst_slack
 report_worst_slack -min
 repair_design -slew_margin 5
 repair_timing -setup -setup_margin 20 -skip_gate_cloning -skip_last_gasp -max_passes 4 -verbose
-repair_timing -hold -hold_margin 45 -max_buffer_percent 6 -max_passes 4 -verbose
+
+# A global hold repair reached the buffer cap, and the ingress-only retry
+# plateaued at the same worst path. Keep the unchanged SDC for GRT analysis.
 detailed_placement -quiet
 estimate_parasitics -placement
 report_worst_slack

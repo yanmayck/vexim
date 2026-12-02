@@ -51,7 +51,8 @@ def main():
     payload_activity = sample["input_payload_transitions"] / (sample["cycles"] * 1024)
     if not 0 <= payload_activity <= 1:
         raise ValueError("invalid per-bit payload transition rate")
-    lines = [f"set tcu51_payload_activity {payload_activity:.12g}", "set tcu51_icg_activity {"]
+    lines = [f"set tcu51_workload_tokens {int(workload['shape'][0])}",
+             f"set tcu51_payload_activity {payload_activity:.12g}", "set tcu51_icg_activity {"]
     lines.extend(f"    {{{pin}}} {duty:.12g}" for pin, duty in gates.items())
     args.output.write_text("\n".join(lines + ["}", ""]))
 

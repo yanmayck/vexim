@@ -280,13 +280,18 @@ def workload_power(build):
     if not path.is_file():
         return None
     log = path.read_text()
-    match = re.search(r"TCU51_ACTIVITY gates=(\d+) expected=(\d+) payload_ports=(\d+) payload_transitions=([.\deE+-]+)", log)
+    match = re.search(r"TCU51_ACTIVITY tokens=(\d+) gates=(\d+) expected=(\d+) payload_ports=(\d+) "
+                      r"payload_transitions=([.\deE+-]+)", log)
     if not match or "TCU4 sampled aggregate RSS peak:" not in log:
         raise ValueError(f"no completed annotated power run in {path}")
-    annotated, expected, payload_ports = map(int, match.groups()[:3])
+    tokens, annotated, expected, payload_ports = map(int, match.groups()[:4])
+    unannotated = re.search(r"^unannotated\s+(\d+)$", log, re.M)
     return {"origin": "Verilator clock-enable pulses and input payload transitions",
+            "tokens": tokens,
             "annotated_icg_outputs": annotated, "expected_icg_outputs": expected,
-            "payload_ports": payload_ports, "payload_transitions_per_bit_cycle": float(match[4]),
+            "payload_ports": payload_ports, "payload_transitions_per_bit_cycle": float(match[5]),
+            "other_pins_without_direct_annotation": int(unannotated[1]) if unannotated else None,
+            "activity_propagation_converged": "did not converge" not in log,
             "power": v4.power_total(log)}
 
 
@@ -297,6 +302,7 @@ def main():
     parser.add_argument("--physical-build", type=Path, help="directory with the v5 ASAP7 GRT results")
     parser.add_argument("--l2-build", type=Path, help="directory with the measured l2-power.log, defaults to build")
     parser.add_argument("--v51", action="store_true", help="include common-clock power and v5 attribution")
+    parser.add_argument("--v5-schedule-on-v51", type=Path, help="simulate the v5 schedule on the gated tile for attribution")
     parser.add_argument("--variant", default="grt")
     args = parser.parse_args()
     simulation = json.loads((args.build / "simulation.json").read_text())
@@ -337,12 +343,19 @@ def main():
                       v5_dynamic_power_w=baseline_dynamic,
                       fixed_dynamic_reduction_fraction=1 - current_dynamic / baseline_dynamic,
                       counterfactual_v51_schedule_with_v5_tile=compare(simulation, baseline, l2))
+        if args.v5_schedule_on_v51:
+            reference_simulation = json.loads(args.v5_schedule_on_v51.read_text())
+            output["counterfactual_v5_schedule_on_v51_rtl_with_v5_power"] = compare(reference_simulation, baseline, l2)
         output["assumptions"]["stream_epilogue_active_power_w_per_tile_at_reference"] = STREAM_EPILOGUE_W_PER_TILE
         measured = workload_power(physical_build)
         if measured:
             measured_tile = normalize_power(tile, measured["power"])
-            output["workload_power"] = dict(measured, normalized=measured_tile["power"],
-                                              projection=compare(simulation, measured_tile, l2))
+            output["workload_power"] = dict(measured, normalized=measured_tile["power"])
+            ffn = simulation.get("fused_ffn", {})
+            if ffn.get("plan", {}).get("shape", [0])[0] == measured["tokens"]:
+                sparse = ffn["workloads"]["mx4-2:4"]["resident"]
+                workspace = v4.reserve_l2(l2, sparse["resident_bytes"])
+                output["workload_power"]["ffn_sparse_resident_projection"] = projections(sparse, measured_tile, workspace)
     print(json.dumps(output, indent=2, allow_nan=False))
 
 

@@ -1,10 +1,10 @@
 # Vexim-TCU v5.1
 
-A revisão parte do commit `810169f`. O tile conserva 32 × 32 PEs, com duas multiplicações INT4 por PE a cada ciclo útil. Cada bloco E8M0 agora usa uma porta de SRAM separada para buscar a próxima escala junto ao último par de dados. O snapshot recebe a última soma antes do clear, permitindo que o primeiro par do bloco seguinte entre sem bolha. O DMA usa lanes de peso livres para carregar escalas de ativação. O resultado é escrito em duas faixas de SRAM, duas colunas por ciclo.
+A revisão parte do commit `810169f`. O tile conserva 32 × 32 PEs, com duas multiplicações INT4 por PE a cada ciclo útil. Cada bloco E8M0 agora usa uma porta de SRAM separada para buscar a próxima escala junto ao último par de dados. Uma leitura entrega 16 linhas ou colunas por faixa ativa, e os registradores de linha e coluna distribuem os operandos aos PEs. O snapshot recebe a última soma antes do clear, permitindo que o primeiro par do bloco seguinte entre sem bolha. O DMA usa lanes de peso livres para carregar escalas de ativação. O resultado é escrito em duas faixas de SRAM, duas colunas por ciclo.
 
 Há ICGs explícitos na entrada, nas SRAMs, nos estágios do epílogo e nos quatro grupos de acumuladores. O PE isola os dois operandos por nibble quando um deles é zero. O seletor one-hot substitui o mux binário no início da dobra. O alinhamento reduz a parte esquerda do shifter para 32 bits e detecta saturação antes do deslocamento. A equivalência dessa transformação foi conferida para todos os 4.096 valores de entrada de 12 bits e 48 deslocamentos à esquerda.
 
-O compilador `ffn-plan-v51` reserva dois slots de entrada e dois de saída e planeja blocos de 384 tokens dentro de um orçamento de 5 MiB. A ocupação é 4,809 MiB no denso e 4,433 MiB em 2:4, incluindo pesos, slots de DMA e FIFO. O formato VXM9 usa painéis retangulares, atravessa os grupos de tokens antes de trocar de coluna e mantém tags de peso entre painéis nos dois slots do tile. Os formatos VXM4 a VXM8 e o plano `ffn-plan-v5` produziram saídas idênticas às da revisão anterior. Num GEMM 2:4 de 1024 × 127 × 1024, o VXM9 reduziu a leitura L2→tile de 2.818.048 para 2.473.984 bytes, preservando as 130.048 saídas e os 36.026 ciclos.
+O compilador `ffn-plan-v51` reserva dois slots de entrada e dois de saída e planeja blocos de 384 tokens dentro de um orçamento de 5 MiB. A ocupação é 4,809 MiB no denso e 4,433 MiB em 2:4, incluindo pesos, slots de DMA e FIFO. O formato VXM9 usa painéis retangulares, atravessa os grupos de tokens antes de trocar de coluna e mantém tags de peso entre painéis nos dois slots do tile. A economia medida ocorre nas recargas de SRAM a partir do L2. O tile lê os pesos residentes da SRAM a cada frame. Os formatos VXM4 a VXM8 e o plano `ffn-plan-v5` produziram saídas idênticas às da revisão anterior. Num GEMM 2:4 de 1024 × 127 × 1024, o VXM9 reduziu a leitura L2→tile de 2.818.048 para 2.473.984 bytes, preservando as 130.048 saídas e os 36.026 ciclos.
 
 ### Verilator
 
@@ -29,6 +29,36 @@ Com 4.096 tokens, foram conferidos 12.582.912 acumuladores INT32 e 524.288 bloco
 
 A síntese mapeou 910.727 células padrão, uma redução de 18,7%, e 56 macros SRAM, com área total de instâncias de 0,240745 mm². O Yosys sintetiza o PE compartilhado uma vez e mantém suas 1.024 instâncias, reduzindo o mapeamento de 27min28s para 8min16s. O alvo inicial é 2.700 ps, com atraso de E/S de 135 ps igual ao da v5. O clock mais lento dá margem para reparar temporização e a potência dinâmica é comparada no mesmo ponto de referência de 740,74 MHz.
 
+O placement global reduziu o HPWL de 11,35 para 8,36 m. O resizer do placement inseriu 26.116 buffers, ante 45.310 na v5. Na CTS balanceada, o pior setup passou a ocorrer entre `fold_select[0]` e `dot_q`, com +1.143,70 ps. O pior hold foi de −726,49 ps, de `load_data[190]` ao registrador de ingresso `engine.ingress[6].data_q[62]`. O reparo geral de hold com margem de 45 ps atingiu o limite de 60.308 buffers. O reparo focado no ingresso estagnou com o pior caminho em −702,65 ps. O checkpoint escolhido conserva os 135 ps de E/S e inclui o reparo de setup e transição, que inseriu 57 buffers após a CTS.
+
+O acesso aos pinos processou 593.293 grupos em 30min15s, com pico de 5,43 GiB de RSS agregado. O FastRoute concluiu 961.438 redes em 3min01s, com **zero excesso de trilhas**. O comprimento estimado pós-GRT passou de 15,90 para **11,95 m**. A etapa da rota usou 6,36 GiB de RSS agregado.
+
+O die de 0,4225 mm² terminou com 1.005.033 células padrão e 56 SRAMs, em 0,257172 mm² de área de instâncias. A STA pós-GRT estimou **678,42 MHz de Fmax de setup**. Em 2.700 ps houve **zero violações de setup** (+1.225,98 ps), **17.801 de hold** (−761,31 ps), 52 de transição e uma de capacitância. O pior hold final liga `load_addr[58]` a `engine.ingress[4].addr_q[3]`. O pico agregado da medição fixa foi 8,07 GiB.
+
+Com atividade fixa de 0,10, o OpenSTA estimou **308,43 mW** em 370,37 MHz, dos quais 301,14 mW são dinâmicos e 7,29 mW são leakage. A 740,74 MHz, a mesma potência dinâmica normalizada sobe de **551,57 mW na v5 para 602,28 mW na v5.1** (+9,2%). Na mesma referência, a árvore de clock passou de 182,23 para 232,28 mW dinâmicos, e as SRAMs passaram de 73,80 para 114,00 mW. A lógica combinacional caiu de 143,85 para 108,01 mW. A meta de reduzir a potência dinâmica em 35% ficou em aberto no teste com premissa comum.
+
+No FFN 2:4 de 4.096 tokens, as portas da SRAM de dados e de escalas receberam pulsos em 35,78% e 9,07% dos ciclos em média. Os quatro grupos de acumuladores receberam pulsos em 22,87%. O OpenSTA anotou as 347 saídas de clock e os 1.024 bits de carga, que apresentaram 0,25461 transição por bit por ciclo. Os demais 3.220.631 pinos ficaram sem anotação direta e dependem da propagação estatística. Esse cenário mostrou **199,82 mW** em 370,37 MHz, com **385,06 mW dinâmicos** normalizados a 740,74 MHz. O OpenSTA reportou que a propagação de atividade pelos registradores chegou a 50 passagens sem convergir. O resultado anotado é uma sensibilidade do modelo. O pico agregado foi 8,40 GiB, e o fluxo físico terminou na GRT.
+
+### Roofline de placa em 2,45 W
+
+| Revisão e carga 2:4 | Cenário de potência | Tiles | Clock projetado (MHz) | TOPS sustentados projetados | TOPS/W |
+|---|---|---:|---:|---:|---:|
+| v4.2 SRAM, GEMM 1024³ | 0,10 | 32 × 16² | 40,51 | 1,897 | 0,774 |
+| v5, FFN fundido de 4.096 tokens | 0,10 | 8 × 32² | 192,48 | 8,184 | 3,340 |
+| v5, FFN fundido de 4.096 tokens | 0,10 | 16 × 32² | 103,73 | 5,421 | 2,213 |
+| v5.1, FFN fundido de 1.024 tokens | 0,10 | 8 × 32² | 140,17 | 7,900 | 3,225 |
+| v5.1, FFN fundido de 1.024 tokens | 0,10 | 16 × 32² | 77,95 | 5,634 | 2,300 |
+| v5.1, FFN fundido de 4.096 tokens | 0,10 | 8 × 32² | 161,61 | **9,538** | **3,893** |
+| v5.1, FFN fundido de 4.096 tokens | 0,10 | 16 × 32² | 86,86 | 6,422 | 2,621 |
+| v5.1, FFN fundido de 4.096 tokens | Atividade parcialmente anotada | 8 × 32² | 217,55 | **12,839** | **5,240** |
+| v5.1, FFN fundido de 4.096 tokens | Atividade parcialmente anotada | 16 × 32² | 121,95 | 9,017 | 3,680 |
+
+As operações 2:4 são densas equivalentes. O L2 esparso com 568 macros soma 1,5864 mm² de contorno LEF, com porta efetiva de 864 bytes/ciclo. Para o epílogo de streaming, o modelo cobra uma provisão dinâmica de 50 mW por tile a 740,74 MHz enquanto processa beats, escalada pelo clock e pela fração de ciclos ativos. O restante mantém 540 mW fixos, LPDDR5 de 32 GB/s a 20 pJ/bit, custo variável de PHY e regulador de 88%. As linhas de placa combinam simulação de tile, potência estimada e escalonamento modelado. As violações de hold ainda impedem o fechamento do tile. [Modelo de 1.024 tokens](evidence/v51-projection1024.json) · [Modelo de 4.096 tokens](evidence/v51-projection4096.json)
+
+O teste de atribuição mantém a potência da v5 e o FFN de 4.096 tokens em oito tiles. O RTL e o DMA da v5.1, executando o plano de 128 tokens da v5, elevam a projeção de **8,184 para 9,543 TOPS** (+1,358). O plano v5.1, com reuso e sobreposição, leva a **10,287 TOPS** (+0,745). Ao aplicar a potência pós-GRT da v5.1 com atividade fixa, ela cai para **9,538 TOPS** (−0,750). No cenário de atividade parcialmente anotada, a última troca leva a **12,839 TOPS** (+2,552). Essa última diferença inclui a mudança de premissa de atividade. [Simulação da ablação](evidence/v51-ablation-v5-schedule4096.json)
+
+Para oito tiles, 13 TOPS exigiriam 3,058 W no cenário fixo ou 2,471 W no cenário parcialmente anotado. A hipótese de todos os bancos L2 na atividade do teste de SRAM reduz o melhor cenário anotado a **10,569 TOPS**. Com 16 tiles, a porta compartilhada do L2 limita a alimentação a 54,77 TOPS na frequência de referência, diante de 87,43 TOPS dos ciclos RTL nessa mesma frequência. A potência é o primeiro limitador na projeção de 2,45 W para as duas configurações.
+
 ### Reprodução da v5.1
 
 ```bash
@@ -45,6 +75,8 @@ export ORFS_THREADS=3 VEXIM_GRT_ACTIVITY_SIMULATION="$large/simulation.json"
 python3 "$bench/project.py" "$large" --v51 --physical-build "$out" --orfs "$orfs" \
   --l2-build "$v42_build" > "$large/projection.json"
 ```
+
+Para repetir a ablação de escalonamento, use o binário v5.1 de Verilator em um diretório separado e execute `run.py --reuse-build --gemm1024 --fused-ffn --ffn-tokens 4096` para selecionar o plano anterior. Passe o `simulation.json` resultante a `project.py --v5-schedule-on-v51`.
 
 ## Vexim-TCU v5 como referência
 
