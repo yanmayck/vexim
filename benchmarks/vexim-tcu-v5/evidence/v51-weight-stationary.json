@@ -1,0 +1,23 @@
+{
+  "pin-local-b": {
+    "cycles": 36026,
+    "dma_read_bytes": 2818048,
+    "retained_weight_bytes": 1376256,
+    "l2_panels": 4,
+    "compared_outputs": 130048
+  },
+  "weight-stationary": {
+    "cycles": 36026,
+    "dma_read_bytes": 2473984,
+    "retained_weight_bytes": 1720320,
+    "l2_panels": 12,
+    "compared_outputs": 130048
+  },
+  "shape": [
+    1024,
+    127,
+    1024
+  ],
+  "input_seed": 8210,
+  "output_sha256": "761dc7466dfa1aed2caa65886b2846c21cf1b1c7845144593b98d41c7b6f0cb3"
+}

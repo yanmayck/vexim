@@ -287,6 +287,7 @@ const RESIDENT_A: u32 = 1;
 const RESIDENT_OUTPUT: u32 = 2;
 const RESIDENT_B: u32 = 4;
 const PIN_LOCAL_B: u32 = 8;
+const WEIGHT_STATIONARY: u32 = 16;
 
 fn plan_ffn(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let [m, d, h] = args else {
@@ -368,12 +369,13 @@ fn write_panels(
     mode: Mode,
     m: usize,
     n: usize,
-    pin_local_b: bool,
+    residency: u32,
 ) -> io::Result<()> {
     // Two L2 slots with up to 288 KiB of packed operands each. Reducing the
     // panel for long K also keeps legacy padded inputs within that capacity.
     let panel = if a.k <= 1024 { 256 } else { 128 };
-    word(out, panel as u32)?;
+    let stationary = residency & WEIGHT_STATIONARY != 0;
+    let pin_local_b = residency & PIN_LOCAL_B != 0;
     // A stripe is identical in every rectangular panel that uses it.
     let a_streams: Vec<_> = (0..m.next_multiple_of(32))
         .step_by(16)
@@ -383,11 +385,37 @@ fn write_panels(
         .step_by(16)
         .map(|col| stream(b, col, mode, true))
         .collect();
+    let (panel_rows, panel_cols) = if stationary {
+        let bytes_per_pair = a_streams[0].len() * 2 * 16;
+        let weight_bytes = b_streams[0].len() * 2 * 16;
+        let groups = ((288 * 1024 - weight_bytes) / bytes_per_pair).clamp(1, 16);
+        (groups * 32, 32)
+    } else {
+        (panel, panel)
+    };
+    word(out, panel_rows as u32)?;
+    if stationary {
+        word(out, panel_cols as u32)?;
+    }
     let mut slot = 0;
-    for panel_row in (0..m).step_by(panel) {
-        for panel_col in (0..n).step_by(panel) {
-            let rows = (m - panel_row).min(panel).next_multiple_of(32);
-            let cols = (n - panel_col).min(panel).next_multiple_of(32);
+    let row_groups = m.div_ceil(panel_rows);
+    let col_groups = n.div_ceil(panel_cols);
+    let (outer_groups, inner_groups) = if stationary {
+        (col_groups, row_groups)
+    } else {
+        (row_groups, col_groups)
+    };
+    for outer_group in 0..outer_groups {
+        for inner_group in 0..inner_groups {
+            let (row_group, col_group) = if stationary {
+                (inner_group, outer_group)
+            } else {
+                (outer_group, inner_group)
+            };
+            let panel_row = row_group * panel_rows;
+            let panel_col = col_group * panel_cols;
+            let rows = (m - panel_row).min(panel_rows).next_multiple_of(32);
+            let cols = (n - panel_col).min(panel_cols).next_multiple_of(32);
             word(out, PREFETCH)?;
             for row in (0..rows).step_by(16) {
                 write_stream(out, &a_streams[(panel_row + row) / 16])?;
@@ -464,7 +492,10 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     match args.first().map(String::as_str) {
         Some("ffn-plan") => return plan_ffn(&args[1..]),
         Some("ffn-plan-v5") => {
-            return ffn_schedule::write_plan(&args[1..], &mut io::stdout().lock())
+            return ffn_schedule::write_plan(&args[1..], &mut io::stdout().lock(), false)
+        }
+        Some("ffn-plan-v51") => {
+            return ffn_schedule::write_plan(&args[1..], &mut io::stdout().lock(), true)
         }
         Some("pack-f32") => return pack_f32(&args[1..]),
         _ => (),
@@ -478,6 +509,7 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             Some("--resident-output") => RESIDENT_OUTPUT,
             Some("--resident-b") => RESIDENT_B,
             Some("--pin-local-b") => PIN_LOCAL_B,
+            Some("--weight-stationary") => PIN_LOCAL_B | WEIGHT_STATIONARY,
             _ => break,
         };
         memory_flags |= flag;
@@ -485,7 +517,7 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
     let [m, n, k, mode, block, format, a_path, b_path, output] = args else {
         return Err(
-            "usage: vexim-nn [--v42 [--resident-a] [--resident-b] [--resident-output] [--pin-local-b]] M N K int8-lo|int8-hi|mx4|mx4-2:4 16 i8|f32 A B OUTPUT".into(),
+            "usage: vexim-nn [--v42 [--resident-a] [--resident-b] [--resident-output] [--pin-local-b|--weight-stationary]] M N K int8-lo|int8-hi|mx4|mx4-2:4 16 i8|f32 A B OUTPUT".into(),
         );
     };
     let (m, n, original_k, block) = (
@@ -544,7 +576,9 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         (a_lo + b_lo).max(a_hi + b_hi + capacity_bits - 29)
     };
     let mut out = BufWriter::new(fs::File::create(Path::new(output))?);
-    out.write_all(if memory_flags & PIN_LOCAL_B != 0 {
+    out.write_all(if memory_flags & WEIGHT_STATIONARY != 0 {
+        b"VXM9"
+    } else if memory_flags & PIN_LOCAL_B != 0 {
         b"VXM8"
     } else if memory_flags & RESIDENT_B != 0 {
         b"VXM7"
@@ -571,15 +605,7 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         word(&mut out, memory_flags)?;
     }
     if pipelined {
-        write_panels(
-            &mut out,
-            &a,
-            &b,
-            mode,
-            m,
-            n,
-            memory_flags & PIN_LOCAL_B != 0,
-        )?;
+        write_panels(&mut out, &a, &b, mode, m, n, memory_flags)?;
     } else {
         for row in (0..m).step_by(32) {
             for col in (0..n).step_by(32) {

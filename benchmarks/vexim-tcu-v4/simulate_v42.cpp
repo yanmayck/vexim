@@ -1,5 +1,10 @@
 #include "Vvexim_tcu_v42_mesh.h"
 #include "verilated.h"
+#ifdef TCU5_V51
+#include "../vexim-tcu-v5/activity_v51.hpp"
+#include "../vexim-tcu-v5/stream_epilogue_v51.hpp"
+#include <memory>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -13,7 +18,7 @@
 namespace {
 constexpr unsigned prefetch = 1, dma_load_async = 2, barrier = 3, execute = 4;
 constexpr unsigned resident_a = 1, resident_output = 2, resident_b = 4;
-constexpr unsigned pin_local_b = 8;
+constexpr unsigned pin_local_b = 8, weight_stationary = 16;
 // Behavioral LPDDR5-to-L2 transfer rate at the RTL reference clock.
 constexpr unsigned l2_refill_bytes_per_cycle = 32;
 constexpr unsigned l2_slot_bytes = 288 * 1024;
@@ -73,17 +78,24 @@ struct Panel {
     }
 };
 
-std::vector<Panel> read_panels(std::istream& program, unsigned m, unsigned n, unsigned side, bool pin_weights) {
+std::vector<Panel> read_panels(std::istream& program, unsigned m, unsigned n,
+                               unsigned panel_rows, unsigned panel_cols, unsigned residency) {
     std::vector<Panel> panels;
     unsigned slot = 0;
-    for (unsigned row = 0; row < m; row += side) {
-        for (unsigned col = 0; col < n; col += side) {
+    const bool stationary = residency & weight_stationary;
+    const bool pin_weights = residency & pin_local_b;
+    const unsigned row_groups = (m + panel_rows - 1) / panel_rows;
+    const unsigned col_groups = (n + panel_cols - 1) / panel_cols;
+    for (unsigned outer = 0; outer < (stationary ? col_groups : row_groups); ++outer) {
+        for (unsigned inner = 0; inner < (stationary ? row_groups : col_groups); ++inner) {
+            const unsigned row = (stationary ? inner : outer) * panel_rows;
+            const unsigned col = (stationary ? outer : inner) * panel_cols;
             if (word(program) != prefetch) throw std::runtime_error("expected PREFETCH");
             Panel panel{};
             panel.row = row;
             panel.col = col;
-            const unsigned rows = (std::min(m - row, side) + 31) / 32;
-            const unsigned cols = (std::min(n - col, side) + 31) / 32;
+            const unsigned rows = (std::min(m - row, panel_rows) + 31) / 32;
+            const unsigned cols = (std::min(n - col, panel_cols) + 31) / 32;
             for (unsigned i = 0; i < rows * 2; ++i) panel.a.push_back(read_stream(program, false));
             for (unsigned i = 0; i < cols * 2; ++i) panel.b.push_back(read_stream(program, true));
             for (const auto& stream : panel.a) panel.activation_bytes += stream.size() * 16;
@@ -110,6 +122,10 @@ std::vector<Panel> read_panels(std::istream& program, unsigned m, unsigned n, un
 class Simulation {
 public:
     Vvexim_tcu_v42_mesh dut;
+#ifdef TCU5_V51
+    TileActivity activity;
+    std::unique_ptr<StreamEpilogue> epilogue;
+#endif
     const unsigned m, n;
     const bool stall_output;
     std::vector<int32_t> output;
@@ -117,6 +133,10 @@ public:
     uint64_t cycles = 0, local_bytes = 0, external_bytes = 0, output_beats = 0, forwarded = 0;
     uint64_t scale_bytes = 0, enabled_rows = 0, load_overlap = 0, drain_overlap = 0;
     uint64_t retained_weight_bytes = 0;
+#ifdef TCU5_V51
+    uint64_t borrowed_scale_bytes = 0;
+    uint64_t first_output_cycle = 0, last_output_cycle = 0;
+#endif
     std::array<uint64_t, 4> phase{};
     std::array<unsigned, tiles> drained_frames{}, next_column{};
 #ifdef TCU4_REGISTERED_IO
@@ -148,6 +168,9 @@ public:
     void tick(bool awaiting_dma = false) {
         unsigned accepted = dut.load_ready ? dut.load_valid : 0;
         unsigned retired = dut.out_valid & dut.out_ready;
+#ifdef TCU5_V51
+        activity.sample(dut, accepted);
+#endif
 #ifdef TCU4_REGISTERED_IO
         // The diagnostic outputs describe the cycle before this I/O handshake.
         load_overlap += dut.mac_issue && previous_accepted;
@@ -194,6 +217,9 @@ public:
                 throw std::runtime_error("out-of-order result column");
             const auto& frame = submitted[drained_frames[i]];
             unsigned col = frame.col + 16 * (i % 2) + next_column[i];
+#ifdef TCU5_V51
+            if (epilogue) epilogue->process(frame.row, col, beat);
+#endif
             for (unsigned lane = 0; lane < tile_side; ++lane) {
                 unsigned row = frame.row + 16 * (i / 2) + lane;
                 if (row < m && col < n) output[row * n + col] = static_cast<int32_t>(beat[lane]);
@@ -202,6 +228,10 @@ public:
                 next_column[i] = 0;
                 ++drained_frames[i];
             }
+#ifdef TCU5_V51
+            if (!output_beats) first_output_cycle = cycles;
+            last_output_cycle = cycles;
+#endif
             ++output_beats;
         }
         ++cycles;
@@ -214,6 +244,17 @@ public:
         std::array<const Stream*, 4> streams{&panel.a[frame.row / 16], &panel.a[frame.row / 16 + 1],
                                             &panel.b[frame.col / 16], &panel.b[frame.col / 16 + 1]};
         std::array<unsigned, 4> next{};
+        std::array<unsigned, 4> end{};
+        for (unsigned stream = 0; stream < 4; ++stream) end[stream] = streams[stream]->size();
+#ifdef TCU5_V51
+        std::array<unsigned, 2> next_scale{};
+        for (unsigned stream = 0; stream < 2; ++stream) {
+            const auto& beats = *streams[stream];
+            auto scale_start = std::find_if(beats.begin(), beats.end(),
+                                            [](const Beat& beat) { return beat.address >= 1024; });
+            next_scale[stream] = end[stream] = scale_start - beats.begin();
+        }
+#endif
         if (reuse_b) {
             next[2] = streams[2]->size();
             next[3] = streams[3]->size();
@@ -224,30 +265,60 @@ public:
             bool done = true;
             std::array<unsigned, 4> sent{};
             dut.load_valid = 0;
+            auto send = [&](unsigned lane, const Beat& beat) {
+                dut.load_valid |= 1 << lane;
+                dut.load_bank[lane] = beat.bank;
+                dut.load_addr[lane] = beat.address;
+                for (unsigned w = 0; w < 4; ++w) dut.load_data[lane][w] = beat.data[w];
+            };
             for (unsigned stream = 0; stream < 4; ++stream) {
                 const auto& beats = *streams[stream];
                 unsigned offset = next[stream];
-                if (offset == beats.size()) continue;
+                if (offset == end[stream]) continue;
                 done = false;
                 // Same deterministic opportunity gaps as the baseline harness.
                 if ((round + stream) % 17 == 5) continue;
-                for (unsigned j = 0; j < 2 && offset + j < beats.size(); ++j) {
+                for (unsigned j = 0; j < 2 && offset + j < end[stream]; ++j) {
                     const Beat& beat = beats[offset + j];
                     const Beat& first = beats[offset];
                     if (j && first.bank == beat.bank && (first.address & 1) == (beat.address & 1)) break;
-                    unsigned lane = stream * 2 + j;
-                    dut.load_valid |= 1 << lane;
-                    dut.load_bank[lane] = beat.bank;
-                    dut.load_addr[lane] = beat.address;
-                    for (unsigned w = 0; w < 4; ++w) dut.load_data[lane][w] = beat.data[w];
+                    send(stream * 2 + j, beat);
                     ++sent[stream];
                 }
             }
+#ifdef TCU5_V51
+            std::array<unsigned, 2> sent_scales{};
+            unsigned borrowed = 0;
+            for (unsigned strip = 0; strip < 2; ++strip) {
+                const auto& beats = *streams[strip];
+                const unsigned offset = next_scale[strip];
+                if (offset == beats.size()) continue;
+                done = false;
+                if ((round + strip) % 17 == 5) continue;
+                std::array<unsigned, 4> free_lanes{};
+                unsigned free_count = 0;
+                for (unsigned stream : {strip + 2, strip})
+                    for (unsigned lane = sent[stream]; lane < 2; ++lane)
+                        free_lanes[free_count++] = 2 * stream + lane;
+                for (unsigned j = 0; j < std::min(2u, free_count) && offset + j < beats.size(); ++j) {
+                    if (j && (beats[offset].address & 1) == (beats[offset + j].address & 1)) break;
+                    const unsigned lane = free_lanes[j];
+                    send(lane, beats[offset + j]);
+                    ++sent_scales[strip];
+                    borrowed += lane >= 4;
+                }
+            }
+#endif
             low();
             if (done) return;
             if (round >= 20000) throw std::runtime_error("DMA_LOAD_ASYNC timed out");
-            if (dut.load_ready)
+            if (dut.load_ready) {
                 for (unsigned s = 0; s < 4; ++s) next[s] += sent[s];
+#ifdef TCU5_V51
+                for (unsigned strip = 0; strip < 2; ++strip) next_scale[strip] += sent_scales[strip];
+                borrowed_scale_bytes += 16 * borrowed;
+#endif
+            }
             tick(true);
         }
     }
@@ -271,16 +342,18 @@ public:
         // One resident slot feeds the tile DMA while the other fills. Reuse
         // a slot only after its last tile upload has crossed its barrier.
         uint64_t ready = panels.front().refill_cycles(residency);
+        std::array<unsigned, 2> weight_columns{~0u, ~0u};
         for (unsigned p = 0; p < panels.size(); ++p) {
             const auto& panel = panels[p];
             uint64_t next_ready = p + 1 == panels.size() ? 0 :
                 std::max(ready, cycles) + panels[p + 1].refill_cycles(residency);
             while (cycles < ready) tick(true);
             external_bytes += panel.refill_bytes(residency);
-            std::array<unsigned, 2> weight_columns{~0u, ~0u};
+            if (!(residency & weight_stationary)) weight_columns.fill(~0u);
             for (Frame frame : panel.frames) {
-                upload(panel, frame, (residency & pin_local_b) && weight_columns[frame.slot] == frame.col);
-                weight_columns[frame.slot] = frame.col;
+                const unsigned column = panel.col + frame.col;
+                upload(panel, frame, (residency & pin_local_b) && weight_columns[frame.slot] == column);
+                weight_columns[frame.slot] = column;
                 launch({frame.slot, panel.row + frame.row, panel.col + frame.col});
             }
             ready = next_ready;
@@ -296,11 +369,19 @@ public:
 int main(int argc, char** argv) {
     try {
         const bool stall = argc == 4 && std::string_view(argv[3]) == "--stall-output";
-        if (argc != 3 && !stall) throw std::runtime_error("usage: simulate_v42 VXM5_TO_VXM8 OUTPUT_I32 [--stall-output]");
+#ifdef TCU5_V51
+        const bool stream_pack = argc == 5 && std::string_view(argv[3]) == "--stream-pack";
+        const bool stream_gate = argc == 7 && std::string_view(argv[3]) == "--stream-swiglu";
+#else
+        constexpr bool stream_pack = false, stream_gate = false;
+#endif
+        if (argc != 3 && !stall && !stream_pack && !stream_gate)
+            throw std::runtime_error("usage: simulate_v42 VXM5_TO_VXM9 OUTPUT_I32 [--stall-output|--stream-pack PACKED|--stream-swiglu UP BASE PACKED]");
         std::ifstream program(argv[1], std::ios::binary);
         const auto magic = word(program);
-        constexpr uint32_t vxm5 = 0x354d5856, vxm6 = 0x364d5856, vxm7 = 0x374d5856, vxm8 = 0x384d5856;
-        if (magic != vxm5 && magic != vxm6 && magic != vxm7 && magic != vxm8)
+        constexpr uint32_t vxm5 = 0x354d5856, vxm6 = 0x364d5856, vxm7 = 0x374d5856;
+        constexpr uint32_t vxm8 = 0x384d5856, vxm9 = 0x394d5856;
+        if (magic != vxm5 && magic != vxm6 && magic != vxm7 && magic != vxm8 && magic != vxm9)
             throw std::runtime_error("invalid VXM header");
         unsigned m = word(program), n = word(program), k = word(program), padded = word(program);
         unsigned mode = word(program), block = word(program);
@@ -308,15 +389,28 @@ int main(int argc, char** argv) {
         unsigned frames = word(program);
         const unsigned residency = magic != vxm5 ? word(program) : 0;
         const unsigned residency_mask = resident_a | resident_output |
-            (magic >= vxm7 ? resident_b : 0) | (magic == vxm8 ? pin_local_b : 0);
-        unsigned panel_side = word(program);
+            (magic >= vxm7 ? resident_b : 0) | (magic >= vxm8 ? pin_local_b : 0) |
+            (magic == vxm9 ? weight_stationary : 0);
+        const unsigned panel_rows = word(program);
+        const unsigned panel_cols = magic == vxm9 ? word(program) : panel_rows;
+        const bool valid_panel = magic == vxm9 ?
+            (panel_rows >= 32 && panel_rows <= 512 && panel_rows % 32 == 0 && panel_cols == 32 &&
+             (residency & (pin_local_b | weight_stationary)) == (pin_local_b | weight_stationary)) :
+            (panel_rows == 128 || panel_rows == 256);
         if (!m || m > 4096 || !n || n > 4096 || !k || padded < k || padded > 2048 ||
             block != 16 || padded % 16 || (mode != 1 && mode != 2) || base < -512 || base > 511 ||
-            frames != ((m + 31) / 32) * ((n + 31) / 32) || (panel_side != 128 && panel_side != 256) ||
+            frames != ((m + 31) / 32) * ((n + 31) / 32) || !valid_panel ||
             (residency & ~residency_mask))
             throw std::runtime_error("invalid VXM dimensions or residency");
-        const auto panels = read_panels(program, m, n, panel_side, residency & pin_local_b);
+        const auto panels = read_panels(program, m, n, panel_rows, panel_cols, residency);
         Simulation sim(m, n, stall);
+#ifdef TCU5_V51
+        if (stream_pack || stream_gate) {
+            const int up_base = stream_gate ? std::stoi(argv[5]) : 0;
+            if (up_base < -512 || up_base > 511) throw std::runtime_error("invalid Up exponent");
+            sim.epilogue = std::make_unique<StreamEpilogue>(m, n, base, stream_gate ? argv[4] : "", up_base);
+        }
+#endif
         sim.dut.cmd_k = padded;
         sim.dut.cmd_mode = mode;
         sim.dut.cmd_block32 = 0;
@@ -335,6 +429,9 @@ int main(int argc, char** argv) {
         for (uint32_t value : sim.output)
             for (unsigned i = 0; i < 4; ++i) result.put(char(value >> (8 * i)));
         if (!result) throw std::runtime_error("failed to save output");
+#ifdef TCU5_V51
+        const auto packed_blocks = sim.epilogue ? sim.epilogue->save(stream_pack ? argv[4] : argv[6]) : 0;
+#endif
         std::cout << "{\"cycles\":" << sim.cycles << ",\"core_issue_cycles\":" << sim.phase[0]
                   << ",\"enabled_row_cycles\":" << sim.enabled_rows << ",\"dma_read_bytes\":" << sim.local_bytes
                   << ",\"multicast_bytes\":" << (tiles == 1 ? 0 : sim.forwarded * 16)
@@ -343,7 +440,7 @@ int main(int argc, char** argv) {
                   << ",\"lpddr_write_bytes\":" << ((residency & resident_output) ? 0 : sim.output_beats * output_beat_bytes)
                   << ",\"scale_bytes\":" << sim.scale_bytes << ",\"base\":" << base
                   << ",\"frames\":" << frames << ",\"padded_k\":" << padded
-                  << ",\"l2_panels\":" << panels.size() << ",\"panel_side\":" << panel_side
+                  << ",\"l2_panels\":" << panels.size() << ",\"panel_side\":" << panel_rows
                   << ",\"l2_slot_bytes\":" << l2_slot_bytes << ",\"l2_refill_bytes_per_cycle\":" << l2_refill_bytes_per_cycle
                   << ",\"compute_active\":" << sim.phase[0] << ",\"dma_load_stall\":" << sim.phase[1]
                   << ",\"drain_stall\":" << sim.phase[2] << ",\"ctrl_overhead\":" << sim.phase[3]
@@ -351,6 +448,14 @@ int main(int argc, char** argv) {
                   << ",\"drain_compute_overlap_cycles\":" << sim.drain_overlap
                   << ",\"compared_outputs\":" << sim.output.size();
         if (residency & pin_local_b) std::cout << ",\"retained_weight_bytes\":" << sim.retained_weight_bytes;
+        if (magic == vxm9) std::cout << ",\"panel_rows\":" << panel_rows << ",\"panel_cols\":" << panel_cols;
+#ifdef TCU5_V51
+        std::cout << ",\"borrowed_scale_bytes\":" << sim.borrowed_scale_bytes
+                  << ",\"streamed_packed_blocks\":" << packed_blocks
+                  << ",\"first_output_cycle\":" << sim.first_output_cycle
+                  << ",\"last_output_cycle\":" << sim.last_output_cycle << ",\"switching_activity\":";
+        sim.activity.write_json(std::cout, sim.cycles);
+#endif
         std::cout << "}\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

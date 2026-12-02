@@ -62,7 +62,7 @@ def attention(q, k, v, nheads):
 
 
 class Runner:
-    def __init__(self, root, compiler, simulator, v42=False, v5=False):
+    def __init__(self, root, compiler, simulator, v42=False, v5=False, v51=False):
         self.root = root
         self.compiler = compiler
         self.simulator = simulator
@@ -70,6 +70,7 @@ class Runner:
         self.tiles = 1 if v5 else 4
         self.rows = 32 if v5 else 64
         self.pin_local_b = v5
+        self.v51 = v51
 
     def matmul(self, name, a, b, mode, block, residency=None):
         if residency and (not self.v42 or mode == "int8"):
@@ -113,7 +114,10 @@ class Runner:
         dtype = "i8" if a.dtype == np.int8 else "f32"
         a.tofile(root / "a.bin")
         b.tofile(root / "b.bin")
-        if self.pin_local_b:
+        stationary = self.v51 and residency and residency.get("resident_b") and residency.get("weight_stationary", True)
+        if stationary:
+            suffix = "vxm9"
+        elif self.pin_local_b:
             suffix = "vxm8"
         elif residency:
             suffix = "vxm7" if residency.get("resident_b") else "vxm6"
@@ -122,7 +126,9 @@ class Runner:
         command = root / f"commands.{suffix}"
         output = root / "rtl.i32"
         options = ["--v42"] if self.v42 else []
-        if self.pin_local_b:
+        if stationary:
+            options.append("--weight-stationary")
+        elif self.pin_local_b:
             options.append("--pin-local-b")
         for key, flag in (("resident_a", "--resident-a"), ("resident_b", "--resident-b"),
                           ("resident_output", "--resident-output")):
@@ -130,7 +136,14 @@ class Runner:
                 options.append(flag)
         subprocess.run([self.compiler, *options, str(m), str(n), str(k), mode, str(block), dtype,
                         root / "a.bin", root / "b.bin", command], check=True)
-        result = subprocess.check_output([self.simulator, command, output], text=True)
+        simulator_options = []
+        drain = residency.get("stream_epilogue") if residency else None
+        if self.v51 and drain == "gate":
+            simulator_options = ["--stream-swiglu", residency["up_path"], str(residency["up_base"]),
+                                 root / "streamed.int4-e8m0"]
+        elif self.v51 and drain == "down":
+            simulator_options = ["--stream-pack", root / "streamed.int4-e8m0"]
+        result = subprocess.check_output([self.simulator, command, output, *simulator_options], text=True)
         counters = json.loads(result)
         ops = 2 * m * n * k
         dma = counters["dma_read_bytes"] + counters["dma_write_bytes"]
@@ -329,7 +342,7 @@ def fused_ffn(runner):
     return {"plan": plan, "workloads": results}
 
 
-def build(root, image, v42=False, profile=False, sram_drain=False, registered_io=False, v5=False):
+def build(root, image, v42=False, profile=False, sram_drain=False, registered_io=False, v5=False, v51=False):
     compiler = root / "rust/release/vexim-nn"
     subprocess.run(["cargo", "build", "--offline", "--release", "--target-dir", root / "rust",
                     "--manifest-path", BENCH / "vexim-nn/Cargo.toml"], check=True)
@@ -348,6 +361,9 @@ def build(root, image, v42=False, profile=False, sram_drain=False, registered_io
         options = ["-DTCU4_SRAM_DRAIN", "-CFLAGS", "-DTCU5_TILE32 -DTCU4_REGISTERED_IO",
                    "--prefix", "Vvexim_tcu_v42_mesh", "--output-split", "5000",
                    "--output-split-cfuncs", "200", "-MAKEFLAGS", "OPT_FAST=-O1 OPT_SLOW=-O0"]
+    if v51:
+        files += ("../vexim-tcu-v5/pe_v51.sv",)
+        options.extend(["-DTCU5_V51", "-CFLAGS", "-DTCU5_V51"])
     args = ["-Wno-fatal", *options, "--cc", "--exe", "--build", "-j", "2",
             "--Mdir", "/out/verilator", "--top-module", top] + [
                 f"/repo/benchmarks/{BENCH.name}/{file}" for file in files]
@@ -372,8 +388,10 @@ def main(v5=False, fused_benchmark=fused_ffn):
     parser.add_argument("--fused-ffn", action="store_true", help="compare on-chip and spilled SwiGLU FFN schedules")
     if v5:
         parser.add_argument("--ffn-tokens", type=int, default=1024, help="v5 SwiGLU batch size (1..4096)")
+        parser.add_argument("--v51", action="store_true", help="run the v5.1 clock-gated tile")
     parser.add_argument("--gemm1024", action="store_true", help="include the instrumented dense and 2:4 1024-cube GEMM")
     args = parser.parse_args()
+    v51 = v5 and args.v51
     if v5 and args.profile:
         parser.error("the v4.1 profiler is not available for v5")
     if v5 and not 1 <= args.ffn_tokens <= 4096:
@@ -391,8 +409,8 @@ def main(v5=False, fused_benchmark=fused_ffn):
         top = "Vvexim_tcu_v42_mesh" if args.v42 else "Vvexim_tcu_v4_mesh"
         compiler, simulator = root / "rust/release/vexim-nn", root / "verilator" / top
     else:
-        compiler, simulator = build(root, args.image, args.v42, args.profile, args.sram_drain, args.registered_io, v5)
-    runner = Runner(root, compiler, simulator, args.v42, v5)
+        compiler, simulator = build(root, args.image, args.v42, args.profile, args.sram_drain, args.registered_io, v5, v51)
+    runner = Runner(root, compiler, simulator, args.v42, v5, v51)
 
     suite = {"checks": checks(runner)}
     print("RTL equivalence and zero isolation checks passed", flush=True)

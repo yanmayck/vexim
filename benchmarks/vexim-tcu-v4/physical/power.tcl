@@ -12,7 +12,11 @@ set_propagated_clock [all_clocks]
 set period [get_property [get_clocks clk] period]
 puts "TCU_OPERATING_POINT period_ps=[expr {[sta::time_ui_sta $period] * 1e12}]"
 report_check_types -max_slew -violators
-foreach activity {0.05 0.10 0.20} {
+set activities {0.05 0.10 0.20}
+if {[info exists ::env(TCU4_POWER_ACTIVITY_LIST)]} {
+    set activities $::env(TCU4_POWER_ACTIVITY_LIST)
+}
+foreach activity $activities {
     set_power_activity -global -activity $activity -duty 0.5
     set_power_activity -input -activity $activity -duty 0.5
     puts "TCU_ACTIVITY activity=$activity duty=0.5"

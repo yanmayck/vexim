@@ -4,10 +4,11 @@ from pathlib import Path
 import shutil
 
 
-def clock_constraint(period_ps):
+def clock_constraint(period_ps, io_delay_ps=None):
+    delay = period_ps / 10 if io_delay_ps is None else io_delay_ps
     return f"""create_clock -name clk -period {period_ps} [get_ports clk]
-set_input_delay -clock clk {period_ps/10:g} [lsearch -all -inline -not -exact [all_inputs] [get_ports clk]]
-set_output_delay -clock clk {period_ps/10:g} [all_outputs]
+set_input_delay -clock clk {delay:g} [lsearch -all -inline -not -exact [all_inputs] [get_ports clk]]
+set_output_delay -clock clk {delay:g} [all_outputs]
 """
 
 
@@ -21,7 +22,9 @@ def main():
     parser.add_argument("--sram-drain", action="store_true", help="map the v4.2 SRAM result buffer")
     parser.add_argument("--registered-io", action="store_true", help="map the registered v4.2 tile interface")
     parser.add_argument("--v5", action="store_true", help="map the v5 32×32 tile")
+    parser.add_argument("--v51", action="store_true", help="map the v5.1 clock-gated tile")
     args = parser.parse_args()
+    args.v5 = args.v5 or args.v51
     if args.v5:
         args.v42 = args.sram_drain = args.registered_io = True
     if args.period_ps <= 0 or args.cts_period_ps <= 0:
@@ -36,6 +39,8 @@ def main():
     macros = ["fakeram_512x128" if args.v42 else "fakeram_2048x128"]
     if args.sram_drain:
         macros.append("fakeram7_64x256")
+    if args.v51:
+        macros.append("fakeram_256x128")
     icg = "ICGx1_ASAP7_75t_R"
     sources = ("tile.sv", "tile_v42.sv") if args.v42 else ("tile.sv", "mesh.sv")
     if args.registered_io and not args.v5:
@@ -49,13 +54,22 @@ def main():
         icg_def = output / "icg.sv"
         icg_def.write_text(f"(* blackbox *) module {icg}(input CLK, ENA, SE, output GCLK); endmodule\n")
         sdc = output / "clock.sdc"
-        sdc.write_text(clock_constraint(args.period_ps))
+        io_delay = 135 if args.v51 else None
+        sdc.write_text(clock_constraint(args.period_ps, io_delay))
         design = f"{prefix}_{top}"
         if args.registered_io and not args.v5:
             design += "_io"
         lefs = [platform / "lef" / f"{macro}.lef" for macro in macros]
         libs = [platform / "lib/NLDM" / f"{macro}.lib" for macro in macros]
-        ram_defs = [platform / "verilog" / f"{macro}.sv" for macro in macros]
+        ram_defs = [platform / "verilog" / f"{macro}.sv" for macro in macros if macro != "fakeram_256x128"]
+        if args.v51:
+            scale_ram_def = output / "fakeram_256x128.sv"
+            scale_ram_def.write_text("""(* blackbox *) module fakeram_256x128(
+    input clk, ce_in, we_in, input [7:0] addr_in,
+    input [127:0] wd_in, output [127:0] rd_out);
+endmodule
+""")
+            ram_defs.append(scale_ram_def)
         for required in lefs + libs + ram_defs:
             if not required.is_file():
                 raise FileNotFoundError(required)
@@ -64,6 +78,12 @@ def main():
             wrapper = output / "v5_tile.sv"
             shutil.copyfile(bench.parent / "vexim-tcu-v5/tile.sv", wrapper)
             verilog_files.append(wrapper)
+        if args.v51:
+            pe = output / "pe_v51.sv"
+            shutil.copyfile(bench.parent / "vexim-tcu-v5/pe_v51.sv", pe)
+            verilog_files.append(pe)
+            canonicalize = output / "share-pe.tcl"
+            canonicalize.write_text(f"yosys read_verilog -sv -overwrite {{{pe}}}\n")
         config = {
             "DESIGN_NICKNAME": f"{design}_sram_drain" if args.sram_drain else design,
             "DESIGN_NAME": design, "PLATFORM": "asap7",
@@ -83,7 +103,7 @@ def main():
             # Avoid retaining buffers inserted while macros and cells are
             # still far apart. Detailed resizing and GRT repair remain enabled.
             cts = output / "cts-clock.tcl"
-            cts.write_text(clock_constraint(args.cts_period_ps))
+            cts.write_text(clock_constraint(args.cts_period_ps, io_delay))
             config.update(DIE_AREA="0 0 400 370", CORE_AREA="5 5 395 365", PLACE_DENSITY="0.45",
                           GPL_TIMING_DRIVEN=0, PRE_CTS_TCL=cts)
             if args.v42:
@@ -96,6 +116,11 @@ def main():
                 config.update(DIE_AREA="0 0 650 650", CORE_AREA="8 8 642 642", PLACE_DENSITY="0.62",
                               PLACE_PINS_ARGS="-min_distance 0.34", SYNTH_KEEP_MODULES="tcu4_pe", ENABLE_DPO=0,
                               SKIP_CTS_REPAIR_TIMING=1)
+            if args.v51:
+                config["VERILOG_DEFINES"] += " -DTCU5_V51"
+                config.update(SYNTH_KEEP_MODULES="tcu51_pe", SYNTH_SLANG_ARGS="--blackboxed-module tcu51_pe",
+                              SYNTH_CANONICALIZE_TCL=canonicalize, SLEW_MARGIN=15,
+                              CTS_ARGS="-sink_clustering_enable -repair_clock_nets -balance_levels")
         else:
             # Map the NoC independently and link the actual mapped tile four times.
             config["SYNTH_BLACKBOXES"] = f"{icg} vexim_tcu_v4_tile"

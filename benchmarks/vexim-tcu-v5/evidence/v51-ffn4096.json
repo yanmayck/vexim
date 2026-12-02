@@ -1,0 +1,1247 @@
+{
+  "plan": {
+    "shape": [
+      4096,
+      1024,
+      1024
+    ],
+    "chunk_tokens": 384,
+    "scratch_bytes": 2682880,
+    "dense_weight_bytes": 1769472,
+    "sparse_weight_bytes": 1376256,
+    "stages": [
+      {
+        "name": "up",
+        "resident_a": true,
+        "resident_b": true,
+        "resident_output": true
+      },
+      {
+        "name": "gate",
+        "resident_a": true,
+        "resident_b": true,
+        "resident_output": true
+      },
+      {
+        "name": "down",
+        "resident_a": true,
+        "resident_b": true,
+        "resident_output": true
+      }
+    ],
+    "chunks": [
+      {
+        "row_offset": 0,
+        "rows": 384,
+        "padded_rows": 384,
+        "packed_input_bytes": 221184,
+        "packed_output_bytes": 221184
+      },
+      {
+        "row_offset": 384,
+        "rows": 384,
+        "padded_rows": 384,
+        "packed_input_bytes": 221184,
+        "packed_output_bytes": 221184
+      },
+      {
+        "row_offset": 768,
+        "rows": 384,
+        "padded_rows": 384,
+        "packed_input_bytes": 221184,
+        "packed_output_bytes": 221184
+      },
+      {
+        "row_offset": 1152,
+        "rows": 384,
+        "padded_rows": 384,
+        "packed_input_bytes": 221184,
+        "packed_output_bytes": 221184
+      },
+      {
+        "row_offset": 1536,
+        "rows": 384,
+        "padded_rows": 384,
+        "packed_input_bytes": 221184,
+        "packed_output_bytes": 221184
+      },
+      {
+        "row_offset": 1920,
+        "rows": 384,
+        "padded_rows": 384,
+        "packed_input_bytes": 221184,
+        "packed_output_bytes": 221184
+      },
+      {
+        "row_offset": 2304,
+        "rows": 384,
+        "padded_rows": 384,
+        "packed_input_bytes": 221184,
+        "packed_output_bytes": 221184
+      },
+      {
+        "row_offset": 2688,
+        "rows": 384,
+        "padded_rows": 384,
+        "packed_input_bytes": 221184,
+        "packed_output_bytes": 221184
+      },
+      {
+        "row_offset": 3072,
+        "rows": 384,
+        "padded_rows": 384,
+        "packed_input_bytes": 221184,
+        "packed_output_bytes": 221184
+      },
+      {
+        "row_offset": 3456,
+        "rows": 384,
+        "padded_rows": 384,
+        "packed_input_bytes": 221184,
+        "packed_output_bytes": 221184
+      },
+      {
+        "row_offset": 3840,
+        "rows": 256,
+        "padded_rows": 256,
+        "packed_input_bytes": 147456,
+        "packed_output_bytes": 147456
+      }
+    ],
+    "l2": {
+      "capacity_bytes": 5242880,
+      "panel_slot_bytes": 294912,
+      "panel_slots": 2,
+      "dense": {
+        "peak_bytes": 5042176,
+        "weight_loads": [
+          {
+            "name": "up",
+            "offset": 589824,
+            "bytes": 589824
+          },
+          {
+            "name": "gate",
+            "offset": 1179648,
+            "bytes": 589824
+          },
+          {
+            "name": "down",
+            "offset": 1769472,
+            "bytes": 589824
+          }
+        ],
+        "scratch": [
+          {
+            "first_step": 0,
+            "last_step": 2,
+            "range": {
+              "name": "activation",
+              "offset": 2580480,
+              "bytes": 221184
+            }
+          },
+          {
+            "first_step": 1,
+            "last_step": 3,
+            "range": {
+              "name": "up_i32",
+              "offset": 2801664,
+              "bytes": 1572864
+            }
+          },
+          {
+            "first_step": 2,
+            "last_step": 4,
+            "range": {
+              "name": "product",
+              "offset": 2359296,
+              "bytes": 221184
+            }
+          },
+          {
+            "first_step": 4,
+            "last_step": 6,
+            "range": {
+              "name": "packed_output",
+              "offset": 4374528,
+              "bytes": 221184
+            }
+          },
+          {
+            "first_step": 0,
+            "last_step": 6,
+            "range": {
+              "name": "next_activation",
+              "offset": 4595712,
+              "bytes": 221184
+            }
+          },
+          {
+            "first_step": 0,
+            "last_step": 6,
+            "range": {
+              "name": "previous_output",
+              "offset": 4816896,
+              "bytes": 221184
+            }
+          },
+          {
+            "first_step": 2,
+            "last_step": 5,
+            "range": {
+              "name": "stream_fifo",
+              "offset": 5038080,
+              "bytes": 4096
+            }
+          }
+        ]
+      },
+      "sparse": {
+        "peak_bytes": 4648960,
+        "weight_loads": [
+          {
+            "name": "up",
+            "offset": 589824,
+            "bytes": 458752
+          },
+          {
+            "name": "gate",
+            "offset": 1048576,
+            "bytes": 458752
+          },
+          {
+            "name": "down",
+            "offset": 1507328,
+            "bytes": 458752
+          }
+        ],
+        "scratch": [
+          {
+            "first_step": 0,
+            "last_step": 2,
+            "range": {
+              "name": "activation",
+              "offset": 2187264,
+              "bytes": 221184
+            }
+          },
+          {
+            "first_step": 1,
+            "last_step": 3,
+            "range": {
+              "name": "up_i32",
+              "offset": 2408448,
+              "bytes": 1572864
+            }
+          },
+          {
+            "first_step": 2,
+            "last_step": 4,
+            "range": {
+              "name": "product",
+              "offset": 1966080,
+              "bytes": 221184
+            }
+          },
+          {
+            "first_step": 4,
+            "last_step": 6,
+            "range": {
+              "name": "packed_output",
+              "offset": 3981312,
+              "bytes": 221184
+            }
+          },
+          {
+            "first_step": 0,
+            "last_step": 6,
+            "range": {
+              "name": "next_activation",
+              "offset": 4202496,
+              "bytes": 221184
+            }
+          },
+          {
+            "first_step": 0,
+            "last_step": 6,
+            "range": {
+              "name": "previous_output",
+              "offset": 4423680,
+              "bytes": 221184
+            }
+          },
+          {
+            "first_step": 2,
+            "last_step": 5,
+            "range": {
+              "name": "stream_fifo",
+              "offset": 4644864,
+              "bytes": 4096
+            }
+          }
+        ]
+      }
+    },
+    "stream_fifo_bytes": 4096,
+    "chunk_schedule": [
+      {
+        "step": 0,
+        "op": "prefetch_async",
+        "next": "next_activation",
+        "retire": "previous_output"
+      },
+      {
+        "step": 1,
+        "op": "up",
+        "from": "activation",
+        "to": "up_i32"
+      },
+      {
+        "step": 2,
+        "op": "gate_silu_multiply_pack_drain",
+        "from": [
+          "activation",
+          "up_i32"
+        ],
+        "to": "product"
+      },
+      {
+        "step": 3,
+        "op": "barrier",
+        "wait_for": "product"
+      },
+      {
+        "step": 4,
+        "op": "down_pack_drain",
+        "from": "product",
+        "to": "packed_output"
+      },
+      {
+        "step": 5,
+        "op": "barrier",
+        "wait_for": "packed_output"
+      },
+      {
+        "step": 6,
+        "op": "dma_store_output_async",
+        "from": "packed_output",
+        "to": "lpddr5"
+      }
+    ]
+  },
+  "workloads": {
+    "mx4": {
+      "spill": {
+        "compute_active": 6291456,
+        "dma_load_stall": 10131,
+        "drain_stall": 222504,
+        "ctrl_overhead": 61473,
+        "logical_dense_ops": 25769803776,
+        "dma_read_bytes": 300810240,
+        "dma_write_bytes": 50331648,
+        "scale_bytes": 33423360,
+        "compared_outputs": 12582912,
+        "dma_compute_overlap_cycles": 3408051,
+        "drain_compute_overlap_cycles": 392160,
+        "retained_weight_bytes": 152174592,
+        "borrowed_scale_bytes": 21295104,
+        "streamed_packed_blocks": 0,
+        "mode": "mx4",
+        "shape": [
+          4096,
+          1024,
+          1024
+        ],
+        "cycles": 9295068,
+        "rtl_cycles": 6585564,
+        "rtl_array_utilization": 0.9553404993103096,
+        "array_utilization": 0.6768595990906145,
+        "epilogue_cycles": 262144,
+        "lpddr_transfer_cycles": 2447360,
+        "lpddr_read_bytes": 40042496,
+        "lpddr_write_bytes": 38273024,
+        "lpddr_traffic_bytes": {
+          "read": {
+            "weights": 1769472,
+            "up_gate_i32": 33554432,
+            "swiglu_payload": 2359296,
+            "packed_input": 2359296
+          },
+          "write": {
+            "up_i32": 16777216,
+            "gate_i32": 16777216,
+            "swiglu_payload": 2359296,
+            "packed_output": 2359296
+          }
+        },
+        "lpddr_ops_per_byte": 329.0510460251046,
+        "l2_epilogue_bytes": 19136512,
+        "l2_epilogue_traffic_bytes": {
+          "pack_source_read": 16777216,
+          "packed_output_write": 2359296
+        },
+        "resident_bytes": 4452352,
+        "stages": {
+          "up": {
+            "compute_active": 2097152,
+            "dma_load_stall": 3377,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 100270080,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 11141120,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1136017,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 50724864,
+            "borrowed_scale_bytes": 7098368,
+            "streamed_packed_blocks": 0,
+            "cycles": 2195188
+          },
+          "gate": {
+            "compute_active": 2097152,
+            "dma_load_stall": 3377,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 100270080,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 11141120,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1136017,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 50724864,
+            "borrowed_scale_bytes": 7098368,
+            "streamed_packed_blocks": 0,
+            "cycles": 2195188
+          },
+          "down": {
+            "compute_active": 2097152,
+            "dma_load_stall": 3377,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 100270080,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 11141120,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1136017,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 50724864,
+            "borrowed_scale_bytes": 7098368,
+            "streamed_packed_blocks": 0,
+            "cycles": 2195188
+          }
+        },
+        "final_outputs": 4194304,
+        "output_sha256": {
+          "up": "07daf460eaa2344188a266661fdd2cb094088343f2888ab4374a6de3e8e09aa0",
+          "gate": "8d93cc952352e6347c31767686bd7b9324aa6941d2dfa1b49aebdbc88392af54",
+          "down": "b6aaa287d76b5f6073b28a0955d515f62a59da5a0433f1bce23706cfeb30b6cb",
+          "packed": "076939cf304133c82960f13eb7e012424ee443234838733e396e3331e6465d5d"
+        },
+        "switching_activity": {
+          "cycles": 6585564,
+          "sram": [
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            2088960,
+            2088960,
+            2088960,
+            2088960,
+            0,
+            0,
+            0,
+            0,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            2088960,
+            2088960,
+            2088960,
+            2088960,
+            0,
+            0,
+            0,
+            0,
+            393216,
+            393216,
+            393216,
+            393216,
+            261120,
+            261120,
+            261120,
+            261120,
+            393216,
+            393216,
+            393216,
+            393216,
+            261120,
+            261120,
+            261120,
+            261120
+          ],
+          "rows": [
+            6223744,
+            6224512,
+            6220832,
+            6224000,
+            6220448,
+            6222848,
+            6221376,
+            6220928,
+            6226080,
+            6220800,
+            6218592,
+            6224128,
+            6221216,
+            6217344,
+            6224992,
+            6219168,
+            6220320,
+            6219456,
+            6220800,
+            6219328,
+            6223040,
+            6222688,
+            6219104,
+            6220576,
+            6222752,
+            6220384,
+            6221248,
+            6216928,
+            6221568,
+            6219456,
+            6220000,
+            6220576
+          ],
+          "ingress": [
+            3206208,
+            3206208,
+            3206208,
+            3206208,
+            1493952,
+            1493952,
+            1493952,
+            1493952
+          ],
+          "fold": [
+            786432,
+            3145728,
+            3145728,
+            3145728,
+            3145728,
+            393216,
+            393216
+          ],
+          "accumulation": [
+            786432,
+            786432,
+            786432,
+            786432
+          ],
+          "output": 393216,
+          "input_payload_transitions": 1074002962
+        }
+      },
+      "resident": {
+        "compute_active": 6291456,
+        "dma_load_stall": 10131,
+        "drain_stall": 222504,
+        "ctrl_overhead": 61473,
+        "logical_dense_ops": 25769803776,
+        "dma_read_bytes": 265420800,
+        "dma_write_bytes": 50331648,
+        "scale_bytes": 29491200,
+        "compared_outputs": 12582912,
+        "dma_compute_overlap_cycles": 3342771,
+        "drain_compute_overlap_cycles": 392160,
+        "retained_weight_bytes": 187564032,
+        "borrowed_scale_bytes": 23138304,
+        "streamed_packed_blocks": 524288,
+        "mode": "mx4",
+        "shape": [
+          4096,
+          1024,
+          1024
+        ],
+        "cycles": 6652424,
+        "rtl_cycles": 6585564,
+        "rtl_array_utilization": 0.9553404993103096,
+        "array_utilization": 0.9457388765358311,
+        "epilogue_cycles": 262144,
+        "lpddr_transfer_cycles": 202752,
+        "lpddr_read_bytes": 4128768,
+        "lpddr_write_bytes": 2359296,
+        "lpddr_traffic_bytes": {
+          "read": {
+            "weights": 1769472,
+            "packed_input": 2359296
+          },
+          "write": {
+            "packed_output": 2359296
+          }
+        },
+        "lpddr_ops_per_byte": 3971.878787878788,
+        "l2_epilogue_bytes": 21495808,
+        "l2_epilogue_traffic_bytes": {
+          "swiglu_source_reads": 16777216,
+          "swiglu_payload_write": 2359296,
+          "pack_source_read": 0,
+          "packed_output_write": 2359296
+        },
+        "resident_bytes": 4452352,
+        "stages": {
+          "up": {
+            "compute_active": 2097152,
+            "dma_load_stall": 3377,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 88473600,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 9830400,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1114257,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 62521344,
+            "borrowed_scale_bytes": 7712768,
+            "streamed_packed_blocks": 0,
+            "cycles": 2195188
+          },
+          "gate": {
+            "compute_active": 2097152,
+            "dma_load_stall": 3377,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 88473600,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 9830400,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1114257,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 62521344,
+            "borrowed_scale_bytes": 7712768,
+            "streamed_packed_blocks": 262144,
+            "cycles": 2195188
+          },
+          "down": {
+            "compute_active": 2097152,
+            "dma_load_stall": 3377,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 88473600,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 9830400,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1114257,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 62521344,
+            "borrowed_scale_bytes": 7712768,
+            "streamed_packed_blocks": 262144,
+            "cycles": 2195188
+          }
+        },
+        "final_outputs": 4194304,
+        "output_sha256": {
+          "up": "07daf460eaa2344188a266661fdd2cb094088343f2888ab4374a6de3e8e09aa0",
+          "gate": "8d93cc952352e6347c31767686bd7b9324aa6941d2dfa1b49aebdbc88392af54",
+          "down": "b6aaa287d76b5f6073b28a0955d515f62a59da5a0433f1bce23706cfeb30b6cb",
+          "packed": "076939cf304133c82960f13eb7e012424ee443234838733e396e3331e6465d5d"
+        },
+        "l2_tile_write_bytes": 16777216,
+        "epilogue_tail_cycles": 44,
+        "modeled_lpddr_nonoverlap_cycles": 66816,
+        "modeled_lpddr_overlap_cycles": 135936,
+        "modeled_stream_fifo_bytes": 4096,
+        "epilogue_implemented_in_tile_rtl": false,
+        "switching_activity": {
+          "cycles": 6585564,
+          "sram": [
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1843200,
+            1843200,
+            1843200,
+            1843200,
+            0,
+            0,
+            0,
+            0,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1843200,
+            1843200,
+            1843200,
+            1843200,
+            0,
+            0,
+            0,
+            0,
+            393216,
+            393216,
+            393216,
+            393216,
+            230400,
+            230400,
+            230400,
+            230400,
+            393216,
+            393216,
+            393216,
+            393216,
+            230400,
+            230400,
+            230400,
+            230400
+          ],
+          "rows": [
+            6223744,
+            6224512,
+            6220832,
+            6224000,
+            6220448,
+            6222848,
+            6221376,
+            6220928,
+            6226080,
+            6220800,
+            6218592,
+            6224128,
+            6221216,
+            6217344,
+            6224992,
+            6219168,
+            6220320,
+            6219456,
+            6220800,
+            6219328,
+            6223040,
+            6222688,
+            6219104,
+            6220576,
+            6222752,
+            6220384,
+            6221248,
+            6216928,
+            6221568,
+            6219456,
+            6220000,
+            6220576
+          ],
+          "ingress": [
+            3177408,
+            3177408,
+            3177408,
+            3177408,
+            969792,
+            969792,
+            969792,
+            969792
+          ],
+          "fold": [
+            786432,
+            3145728,
+            3145728,
+            3145728,
+            3145728,
+            393216,
+            393216
+          ],
+          "accumulation": [
+            786432,
+            786432,
+            786432,
+            786432
+          ],
+          "output": 393216,
+          "input_payload_transitions": 939886000
+        }
+      }
+    },
+    "mx4-2:4": {
+      "spill": {
+        "compute_active": 3145728,
+        "dma_load_stall": 9009,
+        "drain_stall": 222504,
+        "ctrl_overhead": 61473,
+        "logical_dense_ops": 25769803776,
+        "dma_read_bytes": 284295168,
+        "dma_write_bytes": 50331648,
+        "scale_bytes": 33423360,
+        "compared_outputs": 12582912,
+        "dma_compute_overlap_cycles": 3137280,
+        "drain_compute_overlap_cycles": 392160,
+        "retained_weight_bytes": 118358016,
+        "borrowed_scale_bytes": 25165824,
+        "streamed_packed_blocks": 0,
+        "mode": "mx4-2:4",
+        "shape": [
+          4096,
+          1024,
+          1024
+        ],
+        "cycles": 6135930,
+        "rtl_cycles": 3438714,
+        "rtl_array_utilization": 0.9147977994098957,
+        "array_utilization": 0.5126733844747251,
+        "epilogue_cycles": 262144,
+        "lpddr_transfer_cycles": 2435072,
+        "lpddr_read_bytes": 39649280,
+        "lpddr_write_bytes": 38273024,
+        "lpddr_traffic_bytes": {
+          "read": {
+            "weights": 1376256,
+            "up_gate_i32": 33554432,
+            "swiglu_payload": 2359296,
+            "packed_input": 2359296
+          },
+          "write": {
+            "up_i32": 16777216,
+            "gate_i32": 16777216,
+            "swiglu_payload": 2359296,
+            "packed_output": 2359296
+          }
+        },
+        "lpddr_ops_per_byte": 330.7115222876367,
+        "l2_epilogue_bytes": 19136512,
+        "l2_epilogue_traffic_bytes": {
+          "pack_source_read": 16777216,
+          "packed_output_write": 2359296
+        },
+        "resident_bytes": 4059136,
+        "stages": {
+          "up": {
+            "compute_active": 1048576,
+            "dma_load_stall": 3003,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 94765056,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 11141120,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1045760,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 39452672,
+            "borrowed_scale_bytes": 8388608,
+            "streamed_packed_blocks": 0,
+            "cycles": 1146238
+          },
+          "gate": {
+            "compute_active": 1048576,
+            "dma_load_stall": 3003,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 94765056,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 11141120,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1045760,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 39452672,
+            "borrowed_scale_bytes": 8388608,
+            "streamed_packed_blocks": 0,
+            "cycles": 1146238
+          },
+          "down": {
+            "compute_active": 1048576,
+            "dma_load_stall": 3003,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 94765056,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 11141120,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1045760,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 39452672,
+            "borrowed_scale_bytes": 8388608,
+            "streamed_packed_blocks": 0,
+            "cycles": 1146238
+          }
+        },
+        "final_outputs": 4194304,
+        "output_sha256": {
+          "up": "159a6941aac2809400daccd34ddcae4c2fc3c4b70906c54448737cf5f3159842",
+          "gate": "34b51a64ced1574b54eacecd7452b3fda2b49c99d845572b66adb33083695cf8",
+          "down": "84c2e9a36dc14a5860182663574fd2f78f72b9486aefea5ae9cdaa2c69b54593",
+          "packed": "889f0e94e55110c5302d50259ad98b0daa606fd72d54867623e4bff92fa72536"
+        },
+        "switching_activity": {
+          "cycles": 3438714,
+          "sram": [
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1044480,
+            1044480,
+            1044480,
+            1044480,
+            915456,
+            915456,
+            915456,
+            915456,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1044480,
+            1044480,
+            1044480,
+            1044480,
+            915456,
+            915456,
+            915456,
+            915456,
+            393216,
+            393216,
+            393216,
+            393216,
+            261120,
+            261120,
+            261120,
+            261120,
+            393216,
+            393216,
+            393216,
+            393216,
+            261120,
+            261120,
+            261120,
+            261120
+          ],
+          "rows": [
+            3164896,
+            3165088,
+            3165664,
+            3166016,
+            3166304,
+            3166272,
+            3165888,
+            3165504,
+            3166016,
+            3165408,
+            3165504,
+            3165504,
+            3164832,
+            3166016,
+            3165440,
+            3164608,
+            3165952,
+            3164768,
+            3165728,
+            3165568,
+            3165856,
+            3165984,
+            3165888,
+            3166464,
+            3165344,
+            3164672,
+            3165216,
+            3165824,
+            3165504,
+            3166400,
+            3165248,
+            3165152
+          ],
+          "ingress": [
+            3145728,
+            3145728,
+            3145728,
+            3145728,
+            1296384,
+            1296384,
+            1296384,
+            1296384
+          ],
+          "fold": [
+            786432,
+            3145728,
+            3145728,
+            3145728,
+            3145728,
+            393216,
+            393216
+          ],
+          "accumulation": [
+            786432,
+            786432,
+            786432,
+            786432
+          ],
+          "output": 393216,
+          "input_payload_transitions": 989295520
+        }
+      },
+      "resident": {
+        "compute_active": 3145728,
+        "dma_load_stall": 9009,
+        "drain_stall": 222504,
+        "ctrl_overhead": 61473,
+        "logical_dense_ops": 25769803776,
+        "dma_read_bytes": 256770048,
+        "dma_write_bytes": 50331648,
+        "scale_bytes": 29491200,
+        "compared_outputs": 12582912,
+        "dma_compute_overlap_cycles": 3137280,
+        "drain_compute_overlap_cycles": 392160,
+        "retained_weight_bytes": 145883136,
+        "borrowed_scale_bytes": 25165824,
+        "streamed_packed_blocks": 524288,
+        "mode": "mx4-2:4",
+        "shape": [
+          4096,
+          1024,
+          1024
+        ],
+        "cycles": 3493286,
+        "rtl_cycles": 3438714,
+        "rtl_array_utilization": 0.9147977994098957,
+        "array_utilization": 0.9005068580127708,
+        "epilogue_cycles": 262144,
+        "lpddr_transfer_cycles": 190464,
+        "lpddr_read_bytes": 3735552,
+        "lpddr_write_bytes": 2359296,
+        "lpddr_traffic_bytes": {
+          "read": {
+            "weights": 1376256,
+            "packed_input": 2359296
+          },
+          "write": {
+            "packed_output": 2359296
+          }
+        },
+        "lpddr_ops_per_byte": 4228.129032258064,
+        "l2_epilogue_bytes": 21495808,
+        "l2_epilogue_traffic_bytes": {
+          "swiglu_source_reads": 16777216,
+          "swiglu_payload_write": 2359296,
+          "pack_source_read": 0,
+          "packed_output_write": 2359296
+        },
+        "resident_bytes": 4059136,
+        "stages": {
+          "up": {
+            "compute_active": 1048576,
+            "dma_load_stall": 3003,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 85590016,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 9830400,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1045760,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 48627712,
+            "borrowed_scale_bytes": 8388608,
+            "streamed_packed_blocks": 0,
+            "cycles": 1146238
+          },
+          "gate": {
+            "compute_active": 1048576,
+            "dma_load_stall": 3003,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 85590016,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 9830400,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1045760,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 48627712,
+            "borrowed_scale_bytes": 8388608,
+            "streamed_packed_blocks": 262144,
+            "cycles": 1146238
+          },
+          "down": {
+            "compute_active": 1048576,
+            "dma_load_stall": 3003,
+            "drain_stall": 74168,
+            "ctrl_overhead": 20491,
+            "logical_dense_ops": 8589934592,
+            "dma_read_bytes": 85590016,
+            "dma_write_bytes": 16777216,
+            "scale_bytes": 9830400,
+            "compared_outputs": 4194304,
+            "dma_compute_overlap_cycles": 1045760,
+            "drain_compute_overlap_cycles": 130720,
+            "retained_weight_bytes": 48627712,
+            "borrowed_scale_bytes": 8388608,
+            "streamed_packed_blocks": 262144,
+            "cycles": 1146238
+          }
+        },
+        "final_outputs": 4194304,
+        "output_sha256": {
+          "up": "159a6941aac2809400daccd34ddcae4c2fc3c4b70906c54448737cf5f3159842",
+          "gate": "34b51a64ced1574b54eacecd7452b3fda2b49c99d845572b66adb33083695cf8",
+          "down": "84c2e9a36dc14a5860182663574fd2f78f72b9486aefea5ae9cdaa2c69b54593",
+          "packed": "889f0e94e55110c5302d50259ad98b0daa606fd72d54867623e4bff92fa72536"
+        },
+        "l2_tile_write_bytes": 16777216,
+        "epilogue_tail_cycles": 44,
+        "modeled_lpddr_nonoverlap_cycles": 54528,
+        "modeled_lpddr_overlap_cycles": 135936,
+        "modeled_stream_fifo_bytes": 4096,
+        "epilogue_implemented_in_tile_rtl": false,
+        "switching_activity": {
+          "cycles": 3438714,
+          "sram": [
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            921600,
+            921600,
+            921600,
+            921600,
+            854016,
+            854016,
+            854016,
+            854016,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            1572864,
+            921600,
+            921600,
+            921600,
+            921600,
+            854016,
+            854016,
+            854016,
+            854016,
+            393216,
+            393216,
+            393216,
+            393216,
+            230400,
+            230400,
+            230400,
+            230400,
+            393216,
+            393216,
+            393216,
+            393216,
+            230400,
+            230400,
+            230400,
+            230400
+          ],
+          "rows": [
+            3164896,
+            3165088,
+            3165664,
+            3166016,
+            3166304,
+            3166272,
+            3165888,
+            3165504,
+            3166016,
+            3165408,
+            3165504,
+            3165504,
+            3164832,
+            3166016,
+            3165440,
+            3164608,
+            3165952,
+            3164768,
+            3165728,
+            3165568,
+            3165856,
+            3165984,
+            3165888,
+            3166464,
+            3165344,
+            3164672,
+            3165216,
+            3165824,
+            3165504,
+            3166400,
+            3165248,
+            3165152
+          ],
+          "ingress": [
+            3145728,
+            3145728,
+            3145728,
+            3145728,
+            866304,
+            866304,
+            866304,
+            866304
+          ],
+          "fold": [
+            786432,
+            3145728,
+            3145728,
+            3145728,
+            3145728,
+            393216,
+            393216
+          ],
+          "accumulation": [
+            786432,
+            786432,
+            786432,
+            786432
+          ],
+          "output": 393216,
+          "input_payload_transitions": 896552374
+        }
+      }
+    }
+  },
+  "lpddr_bytes_per_cycle": 32,
+  "modeled_epilogue_lanes": 32
+}

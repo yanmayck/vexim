@@ -5,7 +5,10 @@ const TILE_ROWS: usize = 32;
 const SCALE_BLOCK: usize = 16;
 const PANEL_BYTES: usize = 288 * 1024;
 const DEFAULT_L2_BYTES: usize = 4 * 1024 * 1024;
+const STREAM_L2_BYTES: usize = 5 * 1024 * 1024;
 const MAX_CHUNK_ROWS: usize = 128;
+const MAX_STREAM_CHUNK_ROWS: usize = 384;
+const STREAM_FIFO_BYTES: usize = 2 * SCALE_BLOCK * TILE_ROWS * 4;
 
 #[derive(Clone, Copy)]
 struct Region {
@@ -40,11 +43,17 @@ struct LiveRegion {
 
 struct Layout {
     weights: [Region; 3],
-    scratch: [LiveRegion; 6],
+    scratch: Vec<LiveRegion>,
 }
 
 impl Layout {
-    fn new(rows: usize, d: usize, h: usize, weight_bytes_per_block: usize) -> Self {
+    fn new(
+        rows: usize,
+        d: usize,
+        h: usize,
+        weight_bytes_per_block: usize,
+        streaming: bool,
+    ) -> Self {
         let up_bytes =
             d.div_ceil(SCALE_BLOCK) * h.next_multiple_of(TILE_ROWS) * weight_bytes_per_block;
         let down_bytes =
@@ -82,20 +91,51 @@ impl Layout {
             first_step,
             last_step,
         };
-        let scratch = [
-            live("activation", activation_offset, activation_bytes, 0, 2),
-            live("up_i32", accumulator_offset, hidden_i32_bytes, 1, 3),
-            live(
-                "gate_i32",
-                accumulator_offset + hidden_i32_bytes,
-                hidden_i32_bytes,
-                2,
-                3,
-            ),
-            live("product", base, product_bytes, 3, 4),
-            live("output_i32", accumulator_offset, output_i32_bytes, 4, 5),
-            live("packed_output", activation_offset, activation_bytes, 5, 6),
-        ];
+        let scratch = if streaming {
+            let output_offset = accumulator_offset + hidden_i32_bytes;
+            vec![
+                live("activation", activation_offset, activation_bytes, 0, 2),
+                live("up_i32", accumulator_offset, hidden_i32_bytes, 1, 3),
+                live("product", base, product_bytes, 2, 4),
+                live("packed_output", output_offset, activation_bytes, 4, 6),
+                live(
+                    "next_activation",
+                    output_offset + activation_bytes,
+                    activation_bytes,
+                    0,
+                    6,
+                ),
+                live(
+                    "previous_output",
+                    output_offset + 2 * activation_bytes,
+                    activation_bytes,
+                    0,
+                    6,
+                ),
+                live(
+                    "stream_fifo",
+                    output_offset + 3 * activation_bytes,
+                    STREAM_FIFO_BYTES,
+                    2,
+                    5,
+                ),
+            ]
+        } else {
+            vec![
+                live("activation", activation_offset, activation_bytes, 0, 2),
+                live("up_i32", accumulator_offset, hidden_i32_bytes, 1, 3),
+                live(
+                    "gate_i32",
+                    accumulator_offset + hidden_i32_bytes,
+                    hidden_i32_bytes,
+                    2,
+                    3,
+                ),
+                live("product", base, product_bytes, 3, 4),
+                live("output_i32", accumulator_offset, output_i32_bytes, 4, 5),
+                live("packed_output", activation_offset, activation_bytes, 5, 6),
+            ]
+        };
         Self { weights, scratch }
     }
 
@@ -167,12 +207,18 @@ fn choose_chunk(
     d: usize,
     h: usize,
     l2_bytes: usize,
+    streaming: bool,
 ) -> Option<(usize, Layout, Layout)> {
-    let groups = tokens.min(MAX_CHUNK_ROWS).div_ceil(TILE_ROWS);
+    let max_rows = if streaming {
+        MAX_STREAM_CHUNK_ROWS
+    } else {
+        MAX_CHUNK_ROWS
+    };
+    let groups = tokens.min(max_rows).div_ceil(TILE_ROWS);
     (1..=groups).rev().find_map(|groups| {
         let rows = groups * TILE_ROWS;
-        let dense = Layout::new(rows, d, h, 9);
-        let sparse = Layout::new(rows, d, h, 7);
+        let dense = Layout::new(rows, d, h, 9, streaming);
+        let sparse = Layout::new(rows, d, h, 7, streaming);
         (dense.is_valid(l2_bytes) && sparse.is_valid(l2_bytes)).then_some((
             rows.min(tokens),
             dense,
@@ -181,15 +227,23 @@ fn choose_chunk(
     })
 }
 
-pub fn write_plan(args: &[String], out: &mut impl Write) -> Result<(), Box<dyn std::error::Error>> {
+pub fn write_plan(
+    args: &[String],
+    out: &mut impl Write,
+    streaming: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let default_bytes = if streaming {
+        STREAM_L2_BYTES
+    } else {
+        DEFAULT_L2_BYTES
+    };
     let (shape, l2_bytes) = match args {
-        [tokens, width, hidden] => ([tokens, width, hidden], DEFAULT_L2_BYTES),
+        [tokens, width, hidden] => ([tokens, width, hidden], default_bytes),
         [tokens, width, hidden, bytes] => ([tokens, width, hidden], bytes.parse::<usize>()?),
-        _ => {
-            return Err(
-                "usage: vexim-nn ffn-plan-v5 TOKENS MODEL_WIDTH HIDDEN_WIDTH [L2_BYTES]".into(),
-            )
-        }
+        _ => return Err(
+            "usage: vexim-nn ffn-plan-v5|ffn-plan-v51 TOKENS MODEL_WIDTH HIDDEN_WIDTH [L2_BYTES]"
+                .into(),
+        ),
     };
     let [tokens, width, hidden] = shape;
     let (tokens, d, h) = (
@@ -200,8 +254,8 @@ pub fn write_plan(args: &[String], out: &mut impl Write) -> Result<(), Box<dyn s
     if !(1..=4096).contains(&tokens) || !(1..=1024).contains(&d) || !(1..=1024).contains(&h) {
         return Err("v5 FFN requires 1..4096 tokens and widths of 1..1024".into());
     }
-    let Some((chunk, dense, sparse)) = choose_chunk(tokens, d, h, l2_bytes) else {
-        let minimum = Layout::new(TILE_ROWS, d, h, 9).peak_bytes();
+    let Some((chunk, dense, sparse)) = choose_chunk(tokens, d, h, l2_bytes, streaming) else {
+        let minimum = Layout::new(TILE_ROWS, d, h, 9, streaming).peak_bytes();
         return Err(format!(
             "v5 FFN needs at least {minimum} L2 bytes for one tile row group, budget is {l2_bytes}"
         )
@@ -245,6 +299,19 @@ pub fn write_plan(args: &[String], out: &mut impl Write) -> Result<(), Box<dyn s
     dense.write_json(out)?;
     write!(out, ",\"sparse\":")?;
     sparse.write_json(out)?;
+    if streaming {
+        write!(out, concat!(
+            "}},\"stream_fifo_bytes\":{},\"chunk_schedule\":[",
+            "{{\"step\":0,\"op\":\"prefetch_async\",\"next\":\"next_activation\",\"retire\":\"previous_output\"}},",
+            "{{\"step\":1,\"op\":\"up\",\"from\":\"activation\",\"to\":\"up_i32\"}},",
+            "{{\"step\":2,\"op\":\"gate_silu_multiply_pack_drain\",\"from\":[\"activation\",\"up_i32\"],\"to\":\"product\"}},",
+            "{{\"step\":3,\"op\":\"barrier\",\"wait_for\":\"product\"}},",
+            "{{\"step\":4,\"op\":\"down_pack_drain\",\"from\":\"product\",\"to\":\"packed_output\"}},",
+            "{{\"step\":5,\"op\":\"barrier\",\"wait_for\":\"packed_output\"}},",
+            "{{\"step\":6,\"op\":\"dma_store_output_async\",\"from\":\"packed_output\",\"to\":\"lpddr5\"}}]}}\n"
+        ), STREAM_FIFO_BYTES)?;
+        return Ok(());
+    }
     write!(out, concat!(
         "}},\"chunk_schedule\":[",
         "{{\"step\":0,\"op\":\"dma_load_activation\",\"from\":\"lpddr5\",\"to\":\"activation\"}},",
@@ -264,7 +331,8 @@ mod tests {
 
     #[test]
     fn layout_fits_reference_and_reuses_dead_ranges() {
-        let (chunk, dense, sparse) = choose_chunk(1024, 1024, 1024, DEFAULT_L2_BYTES).unwrap();
+        let (chunk, dense, sparse) =
+            choose_chunk(1024, 1024, 1024, DEFAULT_L2_BYTES, false).unwrap();
         assert_eq!(chunk, 128);
         assert_eq!(dense.weights_bytes(), 1_769_472);
         assert_eq!(sparse.weights_bytes(), 1_376_256);
@@ -275,12 +343,29 @@ mod tests {
 
     #[test]
     fn budget_reduces_chunks_and_detects_impossible_layout() {
-        let minimum = Layout::new(TILE_ROWS, 1024, 1024, 9).peak_bytes();
-        assert!(choose_chunk(1024, 1024, 1024, minimum - 1).is_none());
-        let (chunk, _, _) = choose_chunk(1024, 1024, 1024, minimum).unwrap();
+        let minimum = Layout::new(TILE_ROWS, 1024, 1024, 9, false).peak_bytes();
+        assert!(choose_chunk(1024, 1024, 1024, minimum - 1, false).is_none());
+        let (chunk, _, _) = choose_chunk(1024, 1024, 1024, minimum, false).unwrap();
         assert_eq!(chunk, TILE_ROWS);
-        let (tail, dense, _) = choose_chunk(17, 1023, 65, DEFAULT_L2_BYTES).unwrap();
+        let (tail, dense, _) = choose_chunk(17, 1023, 65, DEFAULT_L2_BYTES, false).unwrap();
         assert_eq!(tail, 17);
         assert_eq!(dense.scratch[0].range.bytes, packed_bytes(TILE_ROWS, 1023));
+    }
+
+    #[test]
+    fn streaming_layout_has_distinct_dma_slots_and_no_full_gate_tensor() {
+        let (chunk, dense, sparse) = choose_chunk(4096, 1024, 1024, STREAM_L2_BYTES, true).unwrap();
+        assert_eq!(chunk, MAX_STREAM_CHUNK_ROWS);
+        for layout in [dense, sparse] {
+            assert!(layout.is_valid(STREAM_L2_BYTES));
+            assert!(!layout
+                .scratch
+                .iter()
+                .any(|region| region.range.name == "gate_i32"));
+            assert_eq!(
+                layout.scratch.last().unwrap().range.bytes,
+                STREAM_FIFO_BYTES
+            );
+        }
     }
 }

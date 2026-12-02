@@ -1,4 +1,52 @@
-# Vexim-TCU v5
+# Vexim-TCU v5.1
+
+A revisão parte do commit `810169f`. O tile conserva 32 × 32 PEs, com duas multiplicações INT4 por PE a cada ciclo útil. Cada bloco E8M0 agora usa uma porta de SRAM separada para buscar a próxima escala junto ao último par de dados. O snapshot recebe a última soma antes do clear, permitindo que o primeiro par do bloco seguinte entre sem bolha. O DMA usa lanes de peso livres para carregar escalas de ativação. O resultado é escrito em duas faixas de SRAM, duas colunas por ciclo.
+
+Há ICGs explícitos na entrada, nas SRAMs, nos estágios do epílogo e nos quatro grupos de acumuladores. O PE isola os dois operandos por nibble quando um deles é zero. O seletor one-hot substitui o mux binário no início da dobra. O alinhamento reduz a parte esquerda do shifter para 32 bits e detecta saturação antes do deslocamento. A equivalência dessa transformação foi conferida para todos os 4.096 valores de entrada de 12 bits e 48 deslocamentos à esquerda.
+
+O compilador `ffn-plan-v51` reserva dois slots de entrada e dois de saída e planeja blocos de 384 tokens dentro de um orçamento de 5 MiB. A ocupação é 4,809 MiB no denso e 4,433 MiB em 2:4, incluindo pesos, slots de DMA e FIFO. O formato VXM9 usa painéis retangulares, atravessa os grupos de tokens antes de trocar de coluna e mantém tags de peso entre painéis nos dois slots do tile. Os formatos VXM4 a VXM8 e o plano `ffn-plan-v5` produziram saídas idênticas às da revisão anterior. Num GEMM 2:4 de 1024 × 127 × 1024, o VXM9 reduziu a leitura L2→tile de 2.818.048 para 2.473.984 bytes, preservando as 130.048 saídas e os 36.026 ciclos.
+
+### Verilator
+
+| Carga | Ciclos v5 | Ciclos v5.1 | Utilização v5.1 |
+|---|---:|---:|---:|
+| GEMM denso | 635.232 | 557.404 | 94,06% |
+| GEMM 2:4 | 372.064 | 294.202 | **89,10%** |
+| SwiGLU fundido denso, incluindo modelo DMA/epílogo | 2.043.136 | 1.713.480 | **91,79%** |
+| SwiGLU fundido 2:4, incluindo modelo DMA/epílogo | 1.244.416 | 914.454 | **86,00%** |
+| SwiGLU denso, 4.096 tokens, incluindo modelo DMA/epílogo | 8.006.656 | 6.652.424 | **94,57%** |
+| SwiGLU 2:4, 4.096 tokens, incluindo modelo DMA/epílogo | 4.848.640 | 3.493.286 | **90,05%** |
+
+No GEMM esparso, 262.144 ciclos são úteis, 8.465 esperam DMA, 18.472 são de dreno e 5.121 são de controle. O Verilator comparou todas as 1.048.576 saídas por modo. O MLP ONNX em duas passagens INT8 preservou os 3.600 logits e acertou 348 de 360 amostras (96,67%). O bloco Transformer e o teste com bloqueio de saída passaram.
+
+No FFN de 1.024 tokens, foram conferidos 3.145.728 acumuladores INT32 e 131.072 blocos E8M0 empacotados no dreno por modo. O consumidor C++ recebe os beats diretamente do RTL e compara cada tensor empacotado com o quantizador Rust. O produto empacotado alimenta a projeção Down. A aritmética do epílogo fica no co-simulador e seu custo de hardware entra como uma hipótese explícita na projeção. As duas ordens de execução v5.1 têm saídas idênticas, e os tensores finais empacotados conferem com a v5. O hash dos acumuladores Down da v5 muda com o lote de quantização.
+
+O FFN 2:4 mantém 2,4375 MiB de LPDDR5 e sobrepõe 25.344 ciclos de transferências, no modelo com porta serial de 32 bytes/ciclo. A leitura L2→tile cai de 75 para 61,875 MiB. O consumo total de portas do L2, incluindo DMA, epílogo e LPDDR5, cai de 102,5625 para 73,4375 MiB. A ocupação medida nos ciclos RTL do FFN esparso é de 91,45%.
+
+Com 4.096 tokens, foram conferidos 12.582.912 acumuladores INT32 e 524.288 blocos E8M0 produzidos pelo consumidor do dreno por modo. A leitura L2→tile esparsa cai de 300,000 para 244,875 MiB, e 135.936 ciclos de transferência LPDDR5 ficam sobrepostos. Os dados registram o número de pulsos habilitados nas 347 saídas de clock e as transições dos 1.024 bits de `load_data` a partir do Verilator. [Simulação de 1.024 tokens](evidence/v51-simulation.json) · [FFN de 4.096 tokens](evidence/v51-ffn4096.json) · [Teste do VXM9](evidence/v51-weight-stationary.json)
+
+### Fluxo ASAP7 da v5.1
+
+A síntese mapeou 910.727 células padrão, uma redução de 18,7%, e 56 macros SRAM, com área total de instâncias de 0,240745 mm². O Yosys sintetiza o PE compartilhado uma vez e mantém suas 1.024 instâncias, reduzindo o mapeamento de 27min28s para 8min16s. O alvo inicial é 2.700 ps, com atraso de E/S de 135 ps igual ao da v5. O clock mais lento dá margem para reparar temporização e a potência dinâmica é comparada no mesmo ponto de referência de 740,74 MHz.
+
+### Reprodução da v5.1
+
+```bash
+bench=benchmarks/vexim-tcu-v5
+out=$(realpath -m build/vexim-tcu-v51)
+large="$out/batch4096"
+python3 "$bench/run.py" "$out" --v51 --gemm1024 --fused-ffn
+mkdir -p "$large/rust/release" "$large/verilator"
+ln -sf "$out/rust/release/vexim-nn" "$large/rust/release/"
+ln -sf "$out/verilator/Vvexim_tcu_v42_mesh" "$large/verilator/"
+python3 "$bench/run.py" "$large" --reuse-build --v51 --gemm1024 --fused-ffn --ffn-tokens 4096
+export ORFS_THREADS=3 VEXIM_GRT_ACTIVITY_SIMULATION="$large/simulation.json"
+"$bench/grt.sh" --v51 "$orfs" "$out"
+python3 "$bench/project.py" "$large" --v51 --physical-build "$out" --orfs "$orfs" \
+  --l2-build "$v42_build" > "$large/projection.json"
+```
+
+## Vexim-TCU v5 como referência
 
 O tile reúne **2.048 MACs INT4 em um array de 32×32**. Cada PE da v4.2 fornece dois produtos por ciclo. As 32 linhas mantêm clock gating e zero isolation. Uma máquina de estados controla as duas metades dos operandos, incluindo ping-pong, carregamento de escalas E8M0 e reserva dos resultados. A dobra de parciais tem oito colunas em paralelo por linha e mantém quatro grupos por bloco E8M0. A saída registrada armazena uma coluna de 32 valores em quatro SRAMs de 256 bits. O comando seguinte pode começar durante as onze últimas escritas do resultado anterior. O primeiro snapshot do novo comando chega depois dessas escritas, inclusive com K=16 em 2:4.
 

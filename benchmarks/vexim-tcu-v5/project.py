@@ -27,6 +27,8 @@ PHY_VARIABLE_W = (v4.MEMORY_ACTIVE_W - v4.MEMORY_STANDBY_W) * v4.GATABLE_IDLE_FR
 PHY_W_PER_GB_S = PHY_VARIABLE_W / v4.LPDDR_GB_S
 MEMORY_W_PER_GB_S = v4.LPDDR_W_PER_GB_S + PHY_W_PER_GB_S
 GRT_RSS_LIMIT_KIB = int(9.5 * 2**20)
+REFERENCE_PERIOD_PS = 1350
+STREAM_EPILOGUE_W_PER_TILE = 0.050
 
 
 def read_grt(build, variant):
@@ -55,7 +57,7 @@ def read_grt(build, variant):
     wirelength = re.search(r"Total wirelength: (\d+) um", routed)
     routed_nets = re.search(r"Routed nets: (\d+)", routed)
     stage_rss = {}
-    for stage in ("cts", "pin-access", "grt", "power-grt"):
+    for stage in ("synth", "cts", "repair-cts", "pin-access", "grt", "power-grt", "workload-power"):
         log = build / f"tile-{stage}.log"
         if log.is_file():
             peak = re.search(r"TCU4 sampled aggregate RSS peak: (\d+) KiB", log.read_text())
@@ -101,7 +103,8 @@ def traffic(work):
         "lpddr_read_bytes": read,
         "lpddr_write_bytes": write,
         "external_bytes": read + write,
-        "l2_read_write_bytes": (read + write + work["dma_read_bytes"] + work["dma_write_bytes"]
+        "l2_read_write_bytes": (read + write + work["dma_read_bytes"]
+                                + work.get("l2_tile_write_bytes", work["dma_write_bytes"])
                                 + work.get("l2_epilogue_bytes", 0)),
     }
 
@@ -167,6 +170,9 @@ def project(work, tile, l2, count, all_l2_banks_active=False):
         "lpddr_phy_awake_above_base_w": external_gb_s * PHY_W_PER_GB_S,
         "noc_dynamic_w": fabric_dynamic,
     }
+    if "modeled_stream_fifo_bytes" in work:
+        dynamic["stream_epilogue_w"] = (count * STREAM_EPILOGUE_W_PER_TILE
+                                        * work["epilogue_cycles"] / work["rtl_cycles"])
     available_w = v4.BOARD_W * v4.REGULATOR - sum(fixed.values())
     factors = {
         "power_reference_clock": 1.0,
@@ -181,15 +187,29 @@ def project(work, tile, l2, count, all_l2_banks_active=False):
     tops = fed_tops * fraction
     sparse = work["mode"] == "mx4-2:4"
 
-    target_fraction = TARGET_TOPS / fed_tops
-    non_memory_w = (tile_dynamic + l2_dynamic + fabric_dynamic) * target_fraction
-    target_w = (sum(fixed.values()) + sum(dynamic.values()) * target_fraction) / v4.REGULATOR
-    memory_headroom = available_w - non_memory_w
-    target_memory = memory_limit(intensity, TARGET_TOPS)
-    target_tile_dynamic_budget = (available_w - (l2_dynamic + fabric_dynamic) * target_fraction
-                                  - target_memory["target_lpddr_transfer_w"]
-                                  - target_memory["target_phy_activity_w"])
-    return {
+    def target(tops_goal):
+        target_fraction = tops_goal / fed_tops
+        fabric_and_l2 = l2_dynamic + fabric_dynamic + dynamic.get("stream_epilogue_w", 0.0)
+        target_w = (sum(fixed.values()) + sum(dynamic.values()) * target_fraction) / v4.REGULATOR
+        memory_headroom = available_w - (tile_dynamic + fabric_and_l2) * target_fraction
+        target_memory = memory_limit(intensity, tops_goal)
+        target_tile_dynamic_budget = (available_w - fabric_and_l2 * target_fraction
+                                      - target_memory["target_lpddr_transfer_w"]
+                                      - target_memory["target_phy_activity_w"])
+        return {
+            **target_memory,
+            "minimum_clock_mhz_at_current_schedule": f0 * target_fraction / 1e6,
+            "power_w_at_target_if_clock_and_bandwidth_were_available": target_w,
+            "rail_w_left_for_memory_at_target_after_tile_and_l2": memory_headroom,
+            "maximum_tile_dynamic_w_per_tile_at_reference_clock": max(0.0, target_tile_dynamic_budget)
+            / (count * target_fraction),
+            "minimum_ops_per_byte_at_current_non_memory_energy": max(
+                tops_goal * 1000 * MEMORY_W_PER_GB_S / memory_headroom, tops_goal * 1000 / v4.LPDDR_GB_S,
+            ) if memory_headroom > 0 else None,
+            "achieved_in_projection": tops >= tops_goal,
+        }
+
+    result = {
         "tiles": count,
         "tile_die_sum_mm2": count * tile["die_mm2"],
         "l2_macro_footprint_mm2": l2["direct_lef_footprint_mm2"],
@@ -216,20 +236,11 @@ def project(work, tile, l2, count, all_l2_banks_active=False):
         "nonzero_weight_tops": tops / (2 if sparse else 1),
         "tops_per_w": tops / board_w,
         "power_rails_w": rails,
-        "target_10_tops": {
-            **target_memory,
-            "minimum_clock_mhz_at_current_schedule": f0 * target_fraction / 1e6,
-            "power_w_at_target_if_clock_and_bandwidth_were_available": target_w,
-            "rail_w_left_for_memory_at_target_after_tile_and_l2": memory_headroom,
-            "maximum_tile_dynamic_w_per_tile_at_reference_clock": max(0.0, target_tile_dynamic_budget)
-            / (count * target_fraction),
-            "minimum_ops_per_byte_at_current_non_memory_energy": max(
-                TARGET_TOPS * 1000 * MEMORY_W_PER_GB_S / memory_headroom,
-                TARGET_TOPS * 1000 / v4.LPDDR_GB_S,
-            ) if memory_headroom > 0 else None,
-            "achieved_in_projection": tops >= TARGET_TOPS,
-        },
+        "target_10_tops": target(TARGET_TOPS),
     }
+    if "modeled_stream_fifo_bytes" in work:
+        result.update(target_12_tops=target(12), target_13_tops=target(13))
+    return result
 
 
 def projections(work, tile, l2):
@@ -254,16 +265,43 @@ def compare(simulation, tile, l2):
     return {"gemm1024": gemm, "fused_ffn": fused}
 
 
+def normalize_power(tile, power=None):
+    """Use a common 740.74 MHz reference at the same voltage and activity."""
+    power = tile["power"] if power is None else power
+    ratio = tile["period_ps"] / REFERENCE_PERIOD_PS
+    p = {key: power[key] * ratio for key in ("internal_w", "switching_w")}
+    p["leakage_w"] = power["leakage_w"]
+    p["total_w"] = sum(p.values())
+    return dict(tile, period_ps=REFERENCE_PERIOD_PS, power=p)
+
+
+def workload_power(build):
+    path = build / "tile-workload-power.log"
+    if not path.is_file():
+        return None
+    log = path.read_text()
+    match = re.search(r"TCU51_ACTIVITY gates=(\d+) expected=(\d+) payload_ports=(\d+) payload_transitions=([.\deE+-]+)", log)
+    if not match or "TCU4 sampled aggregate RSS peak:" not in log:
+        raise ValueError(f"no completed annotated power run in {path}")
+    annotated, expected, payload_ports = map(int, match.groups()[:3])
+    return {"origin": "Verilator clock-enable pulses and input payload transitions",
+            "annotated_icg_outputs": annotated, "expected_icg_outputs": expected,
+            "payload_ports": payload_ports, "payload_transitions_per_bit_cycle": float(match[4]),
+            "power": v4.power_total(log)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path, help="directory with the v5 simulation.json")
     parser.add_argument("--orfs", type=Path, required=True)
     parser.add_argument("--physical-build", type=Path, help="directory with the v5 ASAP7 GRT results")
     parser.add_argument("--l2-build", type=Path, help="directory with the measured l2-power.log, defaults to build")
+    parser.add_argument("--v51", action="store_true", help="include common-clock power and v5 attribution")
     parser.add_argument("--variant", default="grt")
     args = parser.parse_args()
     simulation = json.loads((args.build / "simulation.json").read_text())
-    tile = read_grt(args.physical_build or args.build, args.variant)
+    physical_build = args.physical_build or args.build
+    tile = read_grt(physical_build, args.variant)
     l2 = v4.l2_cost(args.l2_build or args.build, args.orfs / "flow/platforms/asap7",
                     simulation["gemm1024"]["dense"]["l2_slot_bytes"])
     l2 = dict(l2, allocated_bytes=l2["banks"] * v4.L2_BANK_BYTES)
@@ -287,8 +325,24 @@ def main():
                       "residency make the simulated tile sequence predictable. Board contention and "
                       "latency tails remain unmeasured.",
         },
-        **compare(simulation, tile, l2),
+        **compare(simulation, normalize_power(tile) if args.v51 else tile, l2),
     }
+    if args.v51:
+        normalized = normalize_power(tile)
+        baseline = json.loads((Path(__file__).parent / "evidence/projection.json").read_text())["tile"]
+        baseline = normalize_power(baseline)
+        baseline_dynamic = baseline["power"]["total_w"] - baseline["power"]["leakage_w"]
+        current_dynamic = normalized["power"]["total_w"] - normalized["power"]["leakage_w"]
+        output.update(reference_period_ps=REFERENCE_PERIOD_PS, normalized_fixed_power=normalized["power"],
+                      v5_dynamic_power_w=baseline_dynamic,
+                      fixed_dynamic_reduction_fraction=1 - current_dynamic / baseline_dynamic,
+                      counterfactual_v51_schedule_with_v5_tile=compare(simulation, baseline, l2))
+        output["assumptions"]["stream_epilogue_active_power_w_per_tile_at_reference"] = STREAM_EPILOGUE_W_PER_TILE
+        measured = workload_power(physical_build)
+        if measured:
+            measured_tile = normalize_power(tile, measured["power"])
+            output["workload_power"] = dict(measured, normalized=measured_tile["power"],
+                                              projection=compare(simulation, measured_tile, l2))
     print(json.dumps(output, indent=2, allow_nan=False))
 
 
