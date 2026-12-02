@@ -93,8 +93,8 @@ def main():
             if args.registered_io:
                 config.update(RTLMP_MIN_CHANNEL_SIZE=12, RTLMP_PIN_AWARE_CHANNELS=0)
             if args.v5:
-                config.update(DIE_AREA="0 0 650 650", CORE_AREA="8 8 642 642", PLACE_DENSITY="0.52",
-                              PLACE_PINS_ARGS="-min_distance 0.34", ABC_AREA=1, ENABLE_DPO=0,
+                config.update(DIE_AREA="0 0 650 650", CORE_AREA="8 8 642 642", PLACE_DENSITY="0.62",
+                              PLACE_PINS_ARGS="-min_distance 0.34", SYNTH_KEEP_MODULES="tcu4_pe", ENABLE_DPO=0,
                               SKIP_CTS_REPAIR_TIMING=1)
         else:
             # Map the NoC independently and link the actual mapped tile four times.

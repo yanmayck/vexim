@@ -36,9 +36,13 @@ def read_grt(build, variant):
     if not design:
         raise ValueError(f"missing DESIGN_NICKNAME in {tile / 'config.mk'}")
     logs = tile / "orfs/logs/asap7" / design[1] / variant
-    metrics = json.loads((logs / "5_1_grt.json").read_text())
+    metrics_path = tile / "grt-metrics.json" if variant == "grt" else logs / "5_1_grt.json"
+    metrics = json.loads(metrics_path.read_text())
     synth_path = logs / "1_synth.json"
-    routed = (logs / "5_1_grt.log").read_text()
+    if not synth_path.is_file():
+        synth_path = logs.parent / "base/1_synth.json"
+    route_log = "global-route.log" if variant == "grt" else "5_1_grt.log"
+    routed = (logs / route_log).read_text()
     power_text = (logs / "power-grt.log").read_text()
     activity_sections = re.findall(
         r"^TCU_ACTIVITY activity=([.\d]+)\s+duty=([.\d]+)(.*?)(?=^TCU_ACTIVITY|\Z)", power_text, re.M | re.S
@@ -48,9 +52,16 @@ def read_grt(build, variant):
     if not operating or not chosen:
         raise ValueError("run OpenSTA power-grt with explicitly annotated 0.10 activity")
     overflow = re.findall(r"^Total\s+\d+\s+\d+\s+[.\d]+%\s+\d+\s*/\s*\d+\s*/\s*(\d+)", routed, re.M)
-    guard_log = build / "tile-grt.log"
-    peaks = re.findall(r"TCU4 sampled aggregate RSS peak: (\d+) KiB", guard_log.read_text()) if guard_log.is_file() else []
-    aggregate_kib = max(map(int, peaks), default=None)
+    wirelength = re.search(r"Total wirelength: (\d+) um", routed)
+    routed_nets = re.search(r"Routed nets: (\d+)", routed)
+    stage_rss = {}
+    for stage in ("cts", "pin-access", "grt", "power-grt"):
+        log = build / f"tile-{stage}.log"
+        if log.is_file():
+            peak = re.search(r"TCU4 sampled aggregate RSS peak: (\d+) KiB", log.read_text())
+            if peak:
+                stage_rss[stage] = int(peak[1])
+    aggregate_kib = max(stage_rss.values(), default=None)
     return {
         "design": design[1],
         "variant": variant,
@@ -59,14 +70,20 @@ def read_grt(build, variant):
         "fmax_hz": metrics["globalroute__timing__fmax"],
         "setup_slack_ps": metrics["globalroute__timing__setup__ws"],
         "hold_slack_ps": metrics["globalroute__timing__hold__ws"],
+        "setup_violations": metrics["globalroute__timing__drv__setup_violation_count"],
+        "hold_violations": metrics["globalroute__timing__drv__hold_violation_count"],
         "die_mm2": metrics["globalroute__design__die__area"] / 1e6,
         "cell_and_macro_area_mm2": metrics["globalroute__design__instance__area"] / 1e6,
         "standard_cells": metrics["globalroute__design__instance__count__stdcell"],
         "macros": metrics["globalroute__design__instance__count__macros"],
         "synthesis": json.loads(synth_path.read_text()) if synth_path.is_file() else None,
         "max_transition_violations": metrics.get("globalroute__timing__drv__max_slew"),
+        "max_capacitance_violations": metrics.get("globalroute__timing__drv__max_cap"),
         "global_route_overflow_tracks": int(overflow[-1]) if overflow else None,
+        "global_route_wirelength_um": int(wirelength[1]) if wirelength else None,
+        "global_routed_nets": int(routed_nets[1]) if routed_nets else None,
         "rss_limit_kib": GRT_RSS_LIMIT_KIB,
+        "sampled_stage_peak_rss_kib": stage_rss,
         "sampled_aggregate_peak_rss_kib": aggregate_kib,
         "sampled_peak_within_limit": aggregate_kib <= GRT_RSS_LIMIT_KIB if aggregate_kib is not None else None,
         "activity_transitions_per_cycle": GRT_ACTIVITY,
@@ -168,6 +185,10 @@ def project(work, tile, l2, count, all_l2_banks_active=False):
     non_memory_w = (tile_dynamic + l2_dynamic + fabric_dynamic) * target_fraction
     target_w = (sum(fixed.values()) + sum(dynamic.values()) * target_fraction) / v4.REGULATOR
     memory_headroom = available_w - non_memory_w
+    target_memory = memory_limit(intensity, TARGET_TOPS)
+    target_tile_dynamic_budget = (available_w - (l2_dynamic + fabric_dynamic) * target_fraction
+                                  - target_memory["target_lpddr_transfer_w"]
+                                  - target_memory["target_phy_activity_w"])
     return {
         "tiles": count,
         "tile_die_sum_mm2": count * tile["die_mm2"],
@@ -196,10 +217,12 @@ def project(work, tile, l2, count, all_l2_banks_active=False):
         "tops_per_w": tops / board_w,
         "power_rails_w": rails,
         "target_10_tops": {
-            **memory_limit(intensity, TARGET_TOPS),
+            **target_memory,
             "minimum_clock_mhz_at_current_schedule": f0 * target_fraction / 1e6,
             "power_w_at_target_if_clock_and_bandwidth_were_available": target_w,
             "rail_w_left_for_memory_at_target_after_tile_and_l2": memory_headroom,
+            "maximum_tile_dynamic_w_per_tile_at_reference_clock": max(0.0, target_tile_dynamic_budget)
+            / (count * target_fraction),
             "minimum_ops_per_byte_at_current_non_memory_energy": max(
                 TARGET_TOPS * 1000 * MEMORY_W_PER_GB_S / memory_headroom,
                 TARGET_TOPS * 1000 / v4.LPDDR_GB_S,
@@ -237,7 +260,7 @@ def main():
     parser.add_argument("--orfs", type=Path, required=True)
     parser.add_argument("--physical-build", type=Path, help="directory with the v5 ASAP7 GRT results")
     parser.add_argument("--l2-build", type=Path, help="directory with the measured l2-power.log, defaults to build")
-    parser.add_argument("--variant", default="base")
+    parser.add_argument("--variant", default="grt")
     args = parser.parse_args()
     simulation = json.loads((args.build / "simulation.json").read_text())
     tile = read_grt(args.physical_build or args.build, args.variant)

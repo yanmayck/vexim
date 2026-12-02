@@ -35,6 +35,47 @@ No lote extra de 4.096 tokens, o mesmo L2 atende 32 blocos de 128 tokens. Com a 
 
 O dreno sobreposto retirou 11.253 ciclos de espera em cada modo. As 1.048.576 saídas de cada GEMM coincidiram com a v4.2. Os 3.600 logits da inferência de dígitos coincidiram com o MLP ONNX em duas passagens INT8, com 348 acertos em 360 amostras. O bloco Transformer, o teste de outliers e o dreno com bloqueio prolongado da saída passaram.
 
+No teste sintético de outliers de 30×, o MSE cai de 35,84 em INT4 simétrico para 10,29 em INT4/E8M0 denso (−71,3%), e a similaridade cosseno sobe de 0,9529 para 0,9866. Com poda 2:4, o MSE sobe a 73,62 nesse mesmo teste. No MLP de dígitos, INT4/E8M0 obteve 337/360 (93,61%) no denso e 321/360 (89,17%) no esparso. Os 96,67% correspondem às duas passagens INT8. [Resultados completos](evidence/simulation.json)
+
+## ASAP7
+
+O Yosys mapeou **1.119.840 células padrão e 36 SRAMs** em **0,231375 mm²** de área de instâncias. A área mapeada é 28,9% menor que a soma de quatro tiles v4.2 com dreno em SRAM e saída registrada, que entregam o mesmo número de MACs. As SRAMs passam de 72 para 36, e a área das células padrão sobe de 0,134263 para 0,135774 mm². A síntese preservou a hierarquia dos PEs para limitar o consumo de RAM. O mapeamento focado em área foi interrompido pelo monitor ao ultrapassar o teto de 9,5 GiB. O floorplan de 650 × 650 µm usa 12 µm de canal entre macros e densidade-alvo de 0,62. Com 0,52, os halos e a área virtual das células excediam o espaço disponível. Os pinos usam distância mínima de 0,34 µm antes do placement principal.
+
+O fluxo físico usou ASAP7 no canto BC (células FF) e macros preditivas FakeRAM. O cálculo de acesso aos pinos salvou 773.630 grupos no OpenDB em 31min25s, com pico agregado de 6,26 GiB. O FastRoute recarregou esse checkpoint em um processo separado e roteou **1.183.163 redes**, somando 15,90 m de fios estimados, com **zero excesso de trilhas**. A rota levou 4min39s e usou 7,63 GiB de RSS agregado. O perfil de estimativa usou uma thread, sem otimização baseada em resistência ou reparos incrementais de timing e antena. Os parasitas vieram da rota global para análise em outro processo.
+
+O die de **0,4225 mm²** terminou com **1.220.550 células padrão e 36 SRAMs**, somando 0,251789 mm² de área de instâncias. A STA estimou **523,55 MHz** de Fmax. Na restrição de 1.350 ps, setup ficou em −560,04 ps (5.383 violações) e hold em −767,44 ps (15.062 violações). O pior caminho de setup liga `engine.group[0]` ao registrador `engine.epilogue_rows[18].lanes[7].dot_q[1]`. Restaram 52 violações de transição e 14 de capacitância. Reduzir o clock no modelo de placa resolve o orçamento de potência. O fechamento de hold ainda exige correção física.
+
+O OpenSTA estimou **556,30 mW** a 740,74 MHz com atividade de 0,10 por ciclo e duty de 0,5. São 382,05 mW internos, 169,52 mW de chaveamento e 4,74 mW de leakage, com 182,25 mW no grupo da árvore de clock. A potência de referência serve à normalização do modelo e os clocks projetados respeitam o Fmax da STA. Para atividades de 0,05 e 0,20, os totais foram 470,77 e 727,20 mW. A análise consumiu **9,44 GiB de RSS agregado**, abaixo do teto de 9,5 GiB. A etapa física termina na rota global. [Métricas e projeções reproduzíveis](evidence/projection.json)
+
+## Projeção de placa em 2,45 W
+
+O GEMM reserva **576 KiB de L2** em 72 macros, com contorno de 0,2011 mm². O FFN residente acrescenta a memória de trabalho e os pesos, totalizando 386 macros em 2:4 (3,016 MiB e **1,0781 mm²**) ou 434 no denso (3,391 MiB e 1,2122 mm²). São áreas de macros antes dos controladores e interconexões. O L2 atende até 864 bytes por ciclo no modelo, incluindo acessos dos tiles, LPDDR5 e epílogo. O cenário principal mantém a atividade de cada banco proporcional ao serviço. A sensibilidade com todos os bancos ativos também está nos dados.
+
+| Configuração | Tiles | LPDDR5 leitura + escrita (MiB) | Ops/byte | Clock projetado (MHz) | Placa (W) | TOPS | TOPS/W |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| v4.1, referência fornecida no pedido | — | — | — | — | 2,45 | 0,395 | 0,161 |
+| v4.2 SRAM, GEMM 2:4 | 32 | 8,000 | 256,0 | 40,51 | 2,45 | 1,897 | 0,774 |
+| v5, GEMM denso | 8 | 8,500 | 240,9 | 62,74 | 2,45 | 1,697 | 0,693 |
+| v5, GEMM denso | 16 | 8,500 | 240,9 | 32,25 | 2,45 | 1,630 | 0,665 |
+| v5, GEMM 2:4 | 8 | 8,000 | 256,0 | 42,98 | 2,45 | **1,985** | 0,810 |
+| v5, GEMM 2:4 | 16 | 8,000 | 256,0 | 32,65 | 2,45 | 1,725 | 0,704 |
+| v5, FFN denso fundido, 1.024 tokens | 8 | 2,813 | 2.184,5 | 187,43 | 2,45 | 4,728 | 1,930 |
+| v5, FFN denso fundido, 1.024 tokens | 16 | 2,813 | 2.184,5 | 92,55 | 2,45 | 4,510 | 1,841 |
+| v5, FFN 2:4 com spill, 1.024 tokens | 8 | 19,563 | 314,1 | 71,28 | 2,45 | 2,035 | 0,830 |
+| v5, FFN 2:4 com spill, 1.024 tokens | 16 | 19,563 | 314,1 | 39,43 | 2,45 | 1,884 | 0,769 |
+| v5, FFN 2:4 fundido, 1.024 tokens | 8 | 2,438 | 2.520,6 | 169,71 | 2,45 | **7,029** | **2,869** |
+| v5, FFN 2:4 fundido, 1.024 tokens | 16 | 2,438 | 2.520,6 | 94,70 | 2,45 | 4,901 | 2,001 |
+| v5, FFN 2:4 fundido, 4.096 tokens | 8 | 5,813 | 4.228,1 | 192,48 | 2,45 | **8,184** | **3,340** |
+| v5, FFN 2:4 fundido, 4.096 tokens | 16 | 5,813 | 4.228,1 | 103,73 | 2,45 | 5,421 | 2,213 |
+| Hailo-10H, pico nominal INT4 | — | — | — | — | 2,50 | 40 | 16 |
+| Axelera Metis, pico nominal INT8 | — | — | — | — | 14,27 implícitos | 214 | 15 |
+
+Os resultados 2:4 contam operações densas equivalentes. As linhas da v5 estimam uma placa a partir dos ciclos de um tile, do GRT, do OpenSTA e de um modelo de L2, NoC, memória e epílogo. Os picos comerciais usam as referências fornecidas. A linha v4.2 vem do layout com dreno em SRAM e modelo de repouso. A v4.1 também tinha uma projeção de 0,929 TOPS no GEMM 1024³ com 12 MiB de tráfego após reuso idealizado e sem custo físico de L2. [Relatório v4.2](../vexim-tcu-v4/report.md) · [Hailo-10H](https://hailo.ai/products/ai-accelerators/hailo-10h-ai-accelerator/) · [Axelera Metis](https://axelera.ai/metis-ai-platform)
+
+No GEMM 2:4 com oito tiles, só a transferência LPDDR5 cobra **1,240 W** dos 2,156 W disponíveis após o regulador. O teto de banda de 32 GB/s nesse GEMM é **8,192 TOPS**. Fundir o FFN de 1.024 tokens eleva a projeção de **2,035 para 7,029 TOPS** no mesmo orçamento. Com todos os bancos na atividade do teste de SRAM, ela fica em 6,345 TOPS. Na configuração com 16 tiles, a porta compartilhada do L2 limita a alimentação a 38,34 TOPS nominais no FFN de 1.024 tokens, enquanto os ciclos do RTL projetam 61,36 TOPS na mesma frequência de referência. O custo dos tiles adicionais força a placa a operar em clock mais baixo.
+
+O melhor caso foi o FFN 2:4 de 4.096 tokens com oito tiles. Os **8,184 TOPS projetados** usam 1,147 W dinâmicos nos tiles, 0,310 W para transferências LPDDR5 e 0,088 W de L2, além do repouso, leakage dos tiles, PHY, NoC e regulador. Com todos os bancos na atividade do teste, o modelo projeta 7,294 TOPS. Para sustentar **10 TOPS** na mesma carga com o mesmo clock de referência para potência, o orçamento subiria para **2,833 W**. A 2,45 W, a potência dinâmica por tile na referência teria de baixar de **551,57 para 418,94 mW** (−24,0%), mantendo as demais premissas. O clock necessário seria 235,19 MHz. A potência de placa é o primeiro limite nesse cenário. [Projeção do lote maior](evidence/projection4096.json)
+
 ## Reprodução
 
 Use Python com NumPy, scikit-learn e ONNX, Rust 1.85 ou mais recente e a imagem Verilator dos benchmarks anteriores. Use também a versão ORFS/ASAP7 fixada no relatório da v4.2. `l2-power.log` vem da caracterização da SRAM `fakeram7_256x256` da v4.2.
@@ -43,6 +84,7 @@ Use Python com NumPy, scikit-learn e ONNX, Rust 1.85 ou mais recente e a imagem 
 out=build/vexim-tcu-v5
 bench=benchmarks/vexim-tcu-v5
 python3 "$bench/run.py" "$out" --gemm1024 --fused-ffn
+export ORFS_THREADS=3
 "$bench/grt.sh" "$orfs" "$out"
 python3 "$bench/project.py" "$out" --orfs "$orfs" --l2-build "$v42_build" > "$out/projection.json"
 ```
